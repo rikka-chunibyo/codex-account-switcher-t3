@@ -5,9 +5,9 @@
   </picture>
 </p>
 
-<h1 align="center">Codex Account Switcher</h1>
+<h1 align="center">Codex Account Switcher for T3 Code</h1>
 
-This local Windows fork shows the target account's plan and quota before switching, checks for active T3 Code tasks, and leaves ChatGPT/Codex Desktop closed afterward. See [switching with T3 Code](windows/README.md#switching-with-t3-code).
+This Windows fork of [Zhao Liu’s Codex Account Switcher](https://github.com/liuzhao1225/codex-account-switcher) lets you switch while T3 Code is open and idle. It shows the selected account’s plan and quota before confirmation and leaves ChatGPT/Codex Desktop closed afterward. See [switching with T3 Code](windows/README.md#switching-with-t3-code).
 
 <p align="center">
   <strong>Switch Codex accounts on macOS and Windows.</strong><br>
@@ -15,7 +15,7 @@ This local Windows fork shows the target account's plan and quota before switchi
 </p>
 
 <p align="center">
-  <a href="https://github.com/liuzhao1225/codex-account-switcher/releases"><img alt="Release" src="https://img.shields.io/github/v/release/liuzhao1225/codex-account-switcher?sort=semver&label=release&color=2563eb"></a>
+  <a href="https://github.com/rikka-chunibyo/codex-account-switcher-t3/releases"><img alt="Windows fork releases" src="https://img.shields.io/github/v/release/rikka-chunibyo/codex-account-switcher-t3?label=release&color=2563eb"></a>
   <img alt="macOS 14 or later" src="https://img.shields.io/badge/macOS-14%2B-171513?logo=apple&logoColor=white">
   <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-arm64-171513">
   <img alt="Windows 10/11 x64" src="https://img.shields.io/badge/Windows-10%2F11%20x64-171513">
@@ -23,10 +23,9 @@ This local Windows fork shows the target account's plan and quota before switchi
 </p>
 
 <p align="center">
-  <a href="https://github.com/liuzhao1225/codex-account-switcher/releases/latest/download/Codex-Account-Switcher-macos-arm64.dmg"><b>Download free for Mac</b></a> ·
-  <a href="https://github.com/liuzhao1225/codex-account-switcher/releases/latest/download/Codex-Account-Switcher-windows-x64.exe"><b>Download free for Windows</b></a> ·
-  <a href="https://liuzhao1225.github.io/codex-account-switcher/"><b>Website</b></a> ·
-  <a href="https://github.com/liuzhao1225/codex-account-switcher/discussions"><b>Discussions</b></a>
+  <a href="https://github.com/rikka-chunibyo/codex-account-switcher-t3/releases/latest/download/Codex-Account-Switcher-windows-x64.exe"><b>Download Windows fork</b></a> ·
+  <a href="https://github.com/liuzhao1225/codex-account-switcher/releases/latest/download/Codex-Account-Switcher-macos-arm64.dmg"><b>Upstream Mac download</b></a> ·
+  <a href="https://liuzhao1225.github.io/codex-account-switcher/"><b>Upstream website</b></a>
 </p>
 
 <p align="center">
@@ -35,7 +34,7 @@ This local Windows fork shows the target account's plan and quota before switchi
 
 ![Native macOS Codex Account Switcher showing saved Codex profiles, usage, and account switching from the menu bar](assets/codex-account-switcher-hero.png)
 
-<p align="center">Created and maintained by <a href="https://liuzhao1225.github.io/codex-account-switcher/about/creator/">Zhao Liu (GitHub: liuzhao1225)</a> · <a href="https://x.com/liuzhao_666">X</a> · <a href="https://space.bilibili.com/1263732318">Bilibili</a></p>
+<p align="center">Original project by <a href="https://liuzhao1225.github.io/codex-account-switcher/about/creator/">Zhao Liu (GitHub: liuzhao1225)</a> · <a href="https://x.com/liuzhao_666">X</a> · <a href="https://space.bilibili.com/1263732318">Bilibili</a></p>
 
 Codex Account Switcher is a free, open-source native app for managing multiple authorized Codex accounts on macOS and Windows. Add personal, work, or client accounts through browser sign-in once, then switch accounts from the macOS menu bar or Windows system tray.
 
@@ -43,12 +42,12 @@ When you confirm a switch, the app closes a running Codex Desktop, updates `auth
 
 ## Download
 
-Get the [latest unified release](https://github.com/liuzhao1225/codex-account-switcher/releases/latest) with SHA-256 checksums:
+Get the [latest Windows fork release](https://github.com/rikka-chunibyo/codex-account-switcher-t3/releases/latest) with its SHA-256 checksum.
 
 | Platform | Requirements | Download and install |
 | --- | --- | --- |
-| macOS | macOS 14+, Apple Silicon (arm64) | [Download DMG](https://github.com/liuzhao1225/codex-account-switcher/releases/latest/download/Codex-Account-Switcher-macos-arm64.dmg), open it, and drag the app to Applications |
-| Windows | Windows 10/11, x64 | [Download EXE](https://github.com/liuzhao1225/codex-account-switcher/releases/latest/download/Codex-Account-Switcher-windows-x64.exe) and run it; no separate .NET or Swift SDK required |
+| Windows | Windows 10/11, x64 | [Download the fork EXE](https://github.com/rikka-chunibyo/codex-account-switcher-t3/releases/latest/download/Codex-Account-Switcher-windows-x64.exe) and run it. The EXE bundles the .NET and Swift runtimes. |
+| macOS | macOS 14+, Apple Silicon (arm64) | [Download the upstream DMG](https://github.com/liuzhao1225/codex-account-switcher/releases/latest/download/Codex-Account-Switcher-macos-arm64.dmg), open it, and drag the app to Applications. |
 
 ## Features
 

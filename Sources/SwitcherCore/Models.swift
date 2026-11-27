@@ -163,6 +163,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
 }
 
+public enum QuotaPeriod: String, Codable, Sendable {
+    case weekly
+    case monthly
+}
+
 public struct WeeklyUsage: Codable, Equatable, Sendable {
     public let remainingPercent: Int
     public let resetsAt: Date
@@ -170,6 +175,8 @@ public struct WeeklyUsage: Codable, Equatable, Sendable {
     public let fiveHourResetsAt: Date?
     public let resetCreditsRemaining: Int?
     public let resetCredits: [BankedResetCredit]?
+    public let period: QuotaPeriod?
+    public let planType: String?
 
     public init(
         remainingPercent: Int,
@@ -177,7 +184,9 @@ public struct WeeklyUsage: Codable, Equatable, Sendable {
         fiveHourRemainingPercent: Int? = nil,
         fiveHourResetsAt: Date? = nil,
         resetCreditsRemaining: Int? = nil,
-        resetCredits: [BankedResetCredit]? = nil
+        resetCredits: [BankedResetCredit]? = nil,
+        period: QuotaPeriod? = nil,
+        planType: String? = nil
     ) {
         self.remainingPercent = remainingPercent
         self.resetsAt = resetsAt
@@ -185,6 +194,8 @@ public struct WeeklyUsage: Codable, Equatable, Sendable {
         self.fiveHourResetsAt = fiveHourResetsAt
         self.resetCreditsRemaining = resetCreditsRemaining
         self.resetCredits = resetCredits
+        self.period = period
+        self.planType = planType
     }
 }
 
@@ -363,7 +374,7 @@ public enum CodexClientError: LocalizedError, Equatable, Sendable {
         case .identityUnavailable:
             "Codex did not return an account identity."
         case .weeklyUsageUnavailable:
-            "No weekly Codex Usage window is available."
+            "No weekly or monthly Codex quota is available."
         case let .loginFailed(message):
             "Codex login failed: \(message)"
         }

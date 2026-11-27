@@ -226,7 +226,8 @@ public sealed class MainWindow : Window
                 if (row.Usage is { } usage) {
                     if (State.Settings.ShowsFiveHourUsage && usage.FiveHourRemainingPercent is { } five && usage.FiveHourResetsAt is { } time)
                         details.Children.Add(UsageLine(T("five_hour"), five, Reset(time, false)));
-                    details.Children.Add(UsageLine(T(State.Settings.ShowsFiveHourUsage ? "weekly" : "usage"), usage.RemainingPercent,
+                    var periodLabel = usage.Period ?? (State.Settings.ShowsFiveHourUsage ? "weekly" : "usage");
+                    details.Children.Add(UsageLine(T(periodLabel), usage.RemainingPercent,
                         State.Settings.ShowsFiveHourUsage ? Reset(usage.ResetsAt) : null));
                     details.ToolTip = row.UsageError;
                 } else { var missing = Text(row.UsageStatus == "idle" ? T("usage") + " —" : T("usage_unavailable"), 10.5, muted: true); missing.ToolTip = row.UsageError; details.Children.Add(missing); }
@@ -386,6 +387,20 @@ public sealed class MainWindow : Window
             address.ToolTip = email;
             address.Margin = new Thickness(0, 0, 0, 8);
             content.Children.Add(address);
+        }
+        if (page == "switch") {
+            var row = State.Accounts.FirstOrDefault(account => account.Profile.Id == target.Profile.Id) ?? target;
+            var plan = row.Usage?.PlanType ?? row.LiveSubscription?.PlanType;
+            if (!string.IsNullOrWhiteSpace(plan)) {
+                var label = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(plan.Replace('_', ' '));
+                content.Children.Add(Text(T("subscription_live_plan").Replace("%@", label), 12, muted: true));
+            }
+            if (row.Usage is { } usage) {
+                var limit = UsageLine(T(usage.Period ?? "weekly"), usage.RemainingPercent, Reset(usage.ResetsAt));
+                limit.Margin = new Thickness(0, 4, 0, 10);
+                limit.ToolTip = row.UsageError;
+                content.Children.Add(limit);
+            }
         }
         var copy = T(page == "switch" ? "switch_body_windows" : "remove_body_windows");
         var text = Text(copy, 13, muted: true); text.TextWrapping = TextWrapping.Wrap; text.Margin = new Thickness(0, 0, 0, 14); content.Children.Add(text);

@@ -114,8 +114,11 @@ internal static class Program
             Render(window, Path.Combine(output, "switch-zh.png"));
             Assert(All<TextBlock>(window).Any(text => text.Text.Contains("强制结束") && text.Text.Contains("未保存的状态可能丢失")),
                 "Windows confirmation must explain forced termination before switching.");
-            Assert(All<TextBlock>(window).Any(text => text.Text.Contains("退出 T3 Code") && text.Text.Contains("手动重新打开")),
-                "Windows confirmation must explain quitting T3 and reopening Desktop manually.");
+            Assert(All<TextBlock>(window).Any(text => text.Text == "方案：Free") &&
+                All<Grid>(window).Any(grid => System.Windows.Automation.AutomationProperties.GetName(grid) == "每月 0%"),
+                "Windows confirmation must show the target plan and monthly quota.");
+            Assert(All<TextBlock>(window).Any(text => text.Text.Contains("手动重新打开")),
+                "Windows confirmation must explain reopening Desktop manually.");
             window.Navigate("manage"); Render(window, Path.Combine(output, "manage-zh.png"));
             Assert(All<TextBlock>(window).Count(text => text.Text.Contains("@example.test")) == 2, "Manage must show account email addresses.");
             Assert(!All<TextBlock>(window).Any(text => text.Text is "Personal" or "Studio"), "Manage must not duplicate the email with a display-name row.");
@@ -172,7 +175,8 @@ internal static class Program
             Assert(All<CheckBox>(window).Single(toggle => System.Windows.Automation.AutomationProperties.GetName(toggle) == client.State.Text("auto_reset")).IsChecked == true,
                 "The auto-reset toggle must reflect the persisted setting.");
             window.Navigate("accounts"); Render(window, Path.Combine(output, "accounts-five-hour-zh.png"));
-            Assert(All<TextBlock>(window).Count(text => text.Text == "5 小时") == 2, "Five-hour view must be per account.");
+            Assert(All<TextBlock>(window).Count(text => text.Text == "5 小时") == 1, "Only accounts with a five-hour quota should show a five-hour meter.");
+            Assert(All<TextBlock>(window).Any(text => text.Text == "每月"), "The monthly meter should remain visible with the five-hour setting enabled.");
             Assert(All<TextBlock>(window).Any(text => text.Text == "工作") && All<TextBlock>(window).Any(text => text.Text == "personal@example.test"),
                 "Home must render the saved note and identifiable email.");
             var closed = false; window.Closed += (_, _) => closed = true;
@@ -448,7 +452,7 @@ internal static class Program
             State = new([
                 new(new(id, "Personal", "personal@example.test"), "P", new(83, time, 91, time.AddHours(-2), 2), null,
                     "loaded", new(until, time), SubscriptionView: personalSub),
-                new(new(Guid.Parse("22222222-2222-2222-2222-222222222222"), "Studio", "studio@example.test"), "S", new(56, time.AddHours(1), 68, time.AddHours(-1)), null,
+                new(new(Guid.Parse("22222222-2222-2222-2222-222222222222"), "Studio", "studio@example.test"), "S", new(0, time.AddHours(1), null, null, Period: "monthly", PlanType: "free"), null,
                     SubscriptionView: studioSub)
             ], id, new("simplifiedChinese"), false, false, true, null, new() {
                 ["usage"] = "用量", ["resets"] = "重置于", ["reset_credits"] = "重置次数", ["unknown"] = "未知", ["left"] = "% 剩余", ["manage"] = "管理账号", ["settings"] = "设置", ["quit"] = "退出应用",
@@ -474,13 +478,13 @@ internal static class Program
                 ["auto_reset_hint"] = "到期前 10 分钟自动使用所有已保存账号的 reset；应用须运行且电脑保持唤醒。", ["open_reset_log"] = "打开日志文件夹",
                 ["show_menu_bar_percentage"] = "在菜单栏显示百分比", ["show_tray_percentage"] = "在系统托盘显示百分比", ["show_five_hour_usage"] = "显示 5 小时用量", ["language"] = "语言",
                 ["remove_body_windows"] = "此操作只会移除这台电脑上保存的本地账号档案。",
-                ["system_default"] = "跟随系统", ["english"] = "English", ["simplified_chinese"] = "简体中文", ["italian"] = "Italiano", ["five_hour"] = "5 小时", ["weekly"] = "7 天",
+                ["system_default"] = "跟随系统", ["english"] = "English", ["simplified_chinese"] = "简体中文", ["italian"] = "Italiano", ["five_hour"] = "5 小时", ["weekly"] = "7 天", ["monthly"] = "每月",
                 ["automatically_check_updates"] = "自动检查更新", ["update_check_hint"] = "每小时检查一次，有新版本时显示蓝点。",
                 ["update_available"] = "发现新版本 %@", ["update_action"] = "更新…", ["update_installing"] = "正在安装…",
                 ["update_downloading"] = "正在下载更新… %@%", ["update_download_failed"] = "更新下载失败。",
                 ["update_verify_failed"] = "更新签名校验失败，已丢弃安装包。", ["update_readonly_fallback"] = "当前目录不可写，已改为打开下载页面。",
                 ["current_version"] = "当前版本 %@", ["check_for_updates"] = "检查更新", ["cancel"] = "取消", ["switch"] = "切换账号",
-                ["switch_title"] = "切换到 %@？", ["switch_body_windows"] = "请先退出 T3 Code，切换后重新打开以加载所选账号。正在运行的 Codex Desktop 将被强制结束，任务可能中断，未保存的状态可能丢失。如有需要，可手动重新打开。新的 CLI 会话将使用所选账号。"
+                ["switch_title"] = "切换到 %@？", ["switch_body_windows"] = "Codex 将使用所选账号的额度和可用模型。正在运行的 Codex Desktop 将被强制结束，任务可能中断，未保存的状态可能丢失。如有需要，可手动重新打开。"
             });
         }
         public Task SetLowUsageThresholdAsync(int? threshold)

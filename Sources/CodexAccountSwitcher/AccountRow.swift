@@ -116,8 +116,9 @@ struct AccountRow: View {
     }
 
     private func compactWeeklyUsageContent(_ usage: WeeklyUsage) -> some View {
-        HStack(spacing: 7) {
-            Text(text("usage"))
+        let label = text(usage.period == .monthly ? "monthly" : "usage")
+        return HStack(spacing: 7) {
+            Text(label)
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
 
@@ -126,7 +127,7 @@ struct AccountRow: View {
             }
 
             UsageBar(remainingPercent: usage.remainingPercent)
-                .accessibilityLabel(text("usage"))
+                .accessibilityLabel(label)
                 .accessibilityValue("\(usage.remainingPercent)\(text("left"))")
 
             Text("\(usage.remainingPercent)\(text("left"))")
@@ -148,7 +149,7 @@ struct AccountRow: View {
                 )
             }
             limitRow(
-                title: text("weekly"),
+                title: text((usage.period ?? .weekly).rawValue),
                 remainingPercent: usage.remainingPercent,
                 resetsAt: usage.resetsAt,
                 includesDate: true

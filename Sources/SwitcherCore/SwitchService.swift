@@ -19,9 +19,16 @@ public struct SwitchService: SwitchServicing {
     public let desktop: any DesktopControlling
     public let store: any AccountStoring
     public let codex: any CodexIdentityReading
+    private let checkBeforeActivation: @Sendable () async throws -> Void
 
-    public init(desktop: any DesktopControlling, store: any AccountStoring, codex: any CodexIdentityReading) {
+    public init(
+        desktop: any DesktopControlling,
+        store: any AccountStoring,
+        codex: any CodexIdentityReading,
+        checkBeforeActivation: @escaping @Sendable () async throws -> Void = {}
+    ) {
         self.desktop = desktop; self.store = store; self.codex = codex
+        self.checkBeforeActivation = checkBeforeActivation
     }
 
     public func switchAccount(to targetID: UUID) async throws {
@@ -73,6 +80,7 @@ public struct SwitchService: SwitchServicing {
         }
 
         do {
+            try await checkBeforeActivation()
             try await store.activateTargetCredential(id: targetID)
         } catch {
             throw OperationError.stage(.activateTargetCredential, error)

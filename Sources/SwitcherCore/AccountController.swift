@@ -135,11 +135,11 @@ open class AccountController {
         return quotaReading(for: usage).percent
     }
 
-    private func quotaReading(for usage: WeeklyUsage) -> (window: StatusBarUsageWindow, percent: Int) {
+    private func quotaReading(for usage: WeeklyUsage) -> (window: String, percent: Int) {
         if settings.statusBarUsageWindow == .fiveHour, let percent = usage.fiveHourRemainingPercent {
-            return (.fiveHour, percent)
+            return ("five_hour", percent)
         }
-        return (.weekly, usage.remainingPercent)
+        return ((usage.period ?? .weekly).rawValue, usage.remainingPercent)
     }
 
     private func notifyIfLowUsage(for account: AccountProfile, previous: WeeklyUsage?) {
@@ -150,7 +150,7 @@ open class AccountController {
         let now = quotaReading(for: current)
         guard before.window == now.window, before.percent > threshold, now.percent <= threshold else { return }
 
-        let window = text(now.window == .fiveHour ? "five_hour" : "weekly")
+        let window = text(now.window)
         onLowUsage?(
             text("low_usage_title"),
             String(format: text("low_usage_message"), account.preferredTitle, "\(now.percent)%", window)

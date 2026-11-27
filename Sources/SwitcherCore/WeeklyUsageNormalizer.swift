@@ -18,27 +18,31 @@ public enum WeeklyUsageNormalizer {
     public static let fiveHourMinutes = 5 * 60
     public static let minimumWeeklyMinutes = 6 * 24 * 60
     public static let maximumWeeklyMinutes = 8 * 24 * 60
+    private static let monthlyMinutes = (28 * 24 * 60)...(31 * 24 * 60)
 
     public static func normalize(
         _ windows: [RateLimitWindow], resetCreditsRemaining: Int? = nil,
-        resetCredits: [BankedResetCredit]? = nil
+        resetCredits: [BankedResetCredit]? = nil, planType: String? = nil
     ) throws -> WeeklyUsage {
-        guard let weekly = windows
+        let weekly = windows
             .filter({ minimumWeeklyMinutes...maximumWeeklyMinutes ~= $0.windowDurationMins })
             .max(by: { $0.windowDurationMins < $1.windowDurationMins })
-        else {
+        let monthly = windows.first { monthlyMinutes.contains($0.windowDurationMins) }
+        guard let primary = weekly ?? monthly else {
             throw CodexClientError.weeklyUsageUnavailable
         }
 
         let fiveHour = windows.first { $0.windowDurationMins == fiveHourMinutes }
 
         return WeeklyUsage(
-            remainingPercent: remainingPercent(for: weekly),
-            resetsAt: Date(timeIntervalSince1970: weekly.resetsAt),
+            remainingPercent: remainingPercent(for: primary),
+            resetsAt: Date(timeIntervalSince1970: primary.resetsAt),
             fiveHourRemainingPercent: fiveHour.map { remainingPercent(for: $0) },
             fiveHourResetsAt: fiveHour.map { Date(timeIntervalSince1970: $0.resetsAt) },
             resetCreditsRemaining: resetCreditsRemaining,
-            resetCredits: resetCredits
+            resetCredits: resetCredits,
+            period: weekly == nil ? .monthly : nil,
+            planType: planType
         )
     }
 

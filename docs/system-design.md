@@ -26,7 +26,7 @@ Under `~/Library/Application Support/Codex Account Switcher/` (macOS, `0700` dir
 - `accounts.json` — Ordered saved `AccountProfile` entries (including optional account notes) and `activeAccountID`.
 - `accounts/<profile-id>/auth.json` — Isolated credential snapshot per saved account.
 - `settings.json` — Language, status-bar/tray usage window, 5-hour visibility, visible popover rows (3/5/8), low-usage reminder threshold (1–99%), and `autoResetEnabled`.
-- `usage-cache.json` — Last normalized weekly/5-hour usage per profile for instant display on launch.
+- `usage-cache.json` — Last normalized weekly or monthly quota, 5-hour quota when present, and reported plan per profile.
 - `subscription-cache.json` — Cached `LiveSubscription` metadata per `(profileID, accountID)`.
 - `auto-reset.jsonl` — Bounded, crash-resilient log of automatic reset checkpoints, attempts, and readback verifications (automatically compacted above 256 KB / 500 entries; legacy `reset-expiry-experiment.jsonl` is migrated automatically).
 
@@ -35,10 +35,10 @@ Under `~/Library/Application Support/Codex Account Switcher/` (macOS, `0700` dir
 1. Validate target profile existence and preflight active registry state.
 2. `closeDesktop`:
    - macOS requests graceful termination of `com.openai.codex` (`/Applications/Codex.app`) and waits up to 30s.
-   - Windows checks that T3 Code has quit, terminates matched Codex Desktop process trees (`DesktopProcessTree`), then checks for T3 again before allowing credential changes. Independent CLI sessions remain running.
+   - Windows checks for active local T3 runs, then terminates matched Codex Desktop process trees (`DesktopProcessTree`). Independent CLI sessions and T3 Code remain running.
    - On CLI-only setups the Desktop actions skip discovery failures for a missing installation.
 3. `saveCurrentCredential`: Verify the live `auth.json` matches the expected active profile and copy it back into `accounts/<active-id>/auth.json`.
-4. `activateTargetCredential`: Atomically install `accounts/<target-id>/auth.json` into `CODEX_HOME/auth.json`.
+4. `activateTargetCredential`: On Windows, check for active T3 runs again. Atomically install `accounts/<target-id>/auth.json` into `CODEX_HOME/auth.json`.
 5. `verifyTargetIdentity`: Confirm the newly installed credential decodes to the target profile identity; otherwise restore the previous credential.
 6. `commitActiveAccountID`: Persist the new `activeAccountID` and `lastUsedAt` in `accounts.json` (restoring the previous credential if saving fails).
 7. `reopenDesktop`: macOS reopens Codex Desktop and reports a non-fatal warning if launch fails. On Windows, reopen it manually if needed.

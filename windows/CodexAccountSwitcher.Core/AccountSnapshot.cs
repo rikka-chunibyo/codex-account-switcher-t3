@@ -12,7 +12,8 @@ public sealed record Profile(Guid Id, string DisplayName, string? Email, string?
     public string ConfirmationTitle => NormalizedNote ?? DisplayName;
 }
 public sealed record Usage(int RemainingPercent, DateTimeOffset ResetsAt,
-    int? FiveHourRemainingPercent, DateTimeOffset? FiveHourResetsAt, int? ResetCreditsRemaining = null);
+    int? FiveHourRemainingPercent, DateTimeOffset? FiveHourResetsAt, int? ResetCreditsRemaining = null,
+    string? Period = null, string? PlanType = null);
 public sealed record SubscriptionSnapshot(DateTimeOffset ActiveUntil, DateTimeOffset LastChecked);
 public sealed record LiveSubscription(DateTimeOffset? ActiveUntil, string PlanType, bool IsActive,
     bool? WillRenew, bool? IsDelinquent, DateTimeOffset FetchedAt);

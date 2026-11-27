@@ -16,7 +16,7 @@ public sealed class CoreClient : IAccountClient, IAsyncDisposable
     private readonly Task reader;
     private readonly Task stderr;
     private readonly DesktopController desktop;
-    private readonly Action ensureT3Stopped;
+    private readonly Action ensureT3Idle;
     private int nextID;
     private int disposing;
     public AccountSnapshot State { get; private set; } = AccountSnapshot.Empty;
@@ -25,14 +25,14 @@ public sealed class CoreClient : IAccountClient, IAsyncDisposable
 
     public CoreClient(string hostPath, string dataPath, string? activeHome = null)
         : this(hostPath, dataPath, activeHome, new DesktopController(DesktopController.DiscoverAsync, allowMissingInstallation: true),
-            T3SwitchGuard.EnsureStopped)
+            T3ActivityGuard.EnsureLocalIdle)
     {
     }
 
-    internal CoreClient(string hostPath, string dataPath, string? activeHome, DesktopController desktop, Action ensureT3Stopped)
+    internal CoreClient(string hostPath, string dataPath, string? activeHome, DesktopController desktop, Action ensureT3Idle)
     {
         this.desktop = desktop;
-        this.ensureT3Stopped = ensureT3Stopped;
+        this.ensureT3Idle = ensureT3Idle;
         context = SynchronizationContext.Current ?? new SynchronizationContext();
         var start = new ProcessStartInfo(hostPath) {
             UseShellExecute = false, CreateNoWindow = true,
@@ -141,9 +141,11 @@ public sealed class CoreClient : IAccountClient, IAsyncDisposable
                     using (Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true })) { }
                     break;
                 case "closeDesktop":
-                    ensureT3Stopped();
+                    ensureT3Idle();
                     await desktop.CloseAsync(lifetime.Token);
-                    ensureT3Stopped();
+                    break;
+                case "checkBeforeActivation":
+                    ensureT3Idle();
                     break;
                 case "reopenDesktop":
                     // Older hosts still send this after committing a successful switch.

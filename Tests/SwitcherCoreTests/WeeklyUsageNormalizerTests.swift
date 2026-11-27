@@ -4,6 +4,17 @@ import Testing
 
 
 struct WeeklyUsageNormalizerTests {
+    @Test func exposesExhaustedMonthlyQuotaAndPlan() throws {
+        let usage = try WeeklyUsageNormalizer.normalize([
+            RateLimitWindow(usedPercent: 100, windowDurationMins: 43_200, resetsAt: 50)
+        ], planType: "free")
+        #expect(usage.period == .monthly)
+        #expect(usage.planType == "free")
+        #expect(usage.remainingPercent == 0)
+        #expect(usage.resetsAt == Date(timeIntervalSince1970: 50))
+        #expect(usage.fiveHourRemainingPercent == nil)
+    }
+
     @Test func clampsExtremePercentagesBeforeIntegerConversion() throws {
         for (used, expected) in [(1e100, 0), (-1e100, 100)] {
             let usage = try WeeklyUsageNormalizer.normalize([

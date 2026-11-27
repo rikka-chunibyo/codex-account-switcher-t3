@@ -7,7 +7,7 @@
 
 <h1 align="center">Codex Account Switcher</h1>
 
-This local Windows fork guards shared Codex login switches while T3 Code is running and leaves the ChatGPT/Codex Desktop app closed after switching. See [switching with T3 Code](windows/README.md#switching-with-t3-code).
+This local Windows fork shows the target account's plan and quota before switching, checks for active T3 Code tasks, and leaves ChatGPT/Codex Desktop closed afterward. See [switching with T3 Code](windows/README.md#switching-with-t3-code).
 
 <p align="center">
   <strong>Switch Codex accounts on macOS and Windows.</strong><br>

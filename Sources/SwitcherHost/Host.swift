@@ -129,7 +129,8 @@ final class Host {
             let model = AccountController(
                 store: store,
                 codex: codex,
-                switchService: SwitchService(desktop: DesktopAdapter(host: self), store: store, codex: CredentialIdentity()),
+                switchService: SwitchService(desktop: DesktopAdapter(host: self), store: store, codex: CredentialIdentity(),
+                    checkBeforeActivation: { [self] in try await platform("checkBeforeActivation") }),
                 subscriptionClient: LiveSubscriptionClient()
             )
             controller = model

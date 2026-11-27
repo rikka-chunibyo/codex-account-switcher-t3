@@ -977,10 +977,12 @@ public struct CodexClient: AccountClient {
         case .none, .null: credits = nil
         default: throw CodexClientError.malformedResponse
         }
+        let bucket = result["rateLimitsByLimitId"]?["codex"] ?? result["rateLimits"]
         return try WeeklyUsageNormalizer.normalize(
-            parseWindows(result),
+            [bucket?["primary"], bucket?["secondary"]].compactMap(parseWindow),
             resetCreditsRemaining: availableCount.flatMap { $0 >= 0 ? $0 : nil },
-            resetCredits: credits
+            resetCredits: credits,
+            planType: bucket?["planType"]?.stringValue
         )
     }
 
@@ -1136,13 +1138,6 @@ public struct CodexClient: AccountClient {
             throw CodexClientError.identityUnavailable
         }
         return AccountIdentity(accountID: accountID, email: email)
-    }
-
-    private func parseWindows(_ value: JSONValue) -> [RateLimitWindow] {
-        guard let bucket = value["rateLimitsByLimitId"]?["codex"] ?? value["rateLimits"] else {
-            return []
-        }
-        return [bucket["primary"], bucket["secondary"]].compactMap(parseWindow)
     }
 
     private func parseWindow(_ value: JSONValue?) -> RateLimitWindow? {

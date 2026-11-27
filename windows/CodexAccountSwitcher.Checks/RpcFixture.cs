@@ -55,6 +55,9 @@ internal static class RpcFixture
             }
             object result = method switch {
                 "account/read" => new { account = new { accountId = "fixture", email = "fixture@example.test" } },
+                "account/rateLimits/read" when scenario == "monthly" => new { rateLimits = new {
+                    planType = "free",
+                    primary = new { usedPercent = 100, windowDurationMins = 43200, resetsAt = 2_000_000_000 } } },
                 "account/rateLimits/read" => new { rateLimitResetCredits = new { availableCount = 2 }, rateLimits = new {
                     primary = new { usedPercent = 33, windowDurationMins = 300, resetsAt = 2_000_000_000 },
                     secondary = new { usedPercent = 58, windowDurationMins = 10080, resetsAt = 2_000_000_000 } } },

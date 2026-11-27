@@ -18,11 +18,11 @@ The app opens a centered Windows window with a standard title bar, minimize and 
 
 ## Switching with T3 Code
 
-For a T3 provider that uses the shared Codex CLI login, finish your turns and quit T3 Code before confirming a switch. Stop any local headless T3 server that uses the same login. Open T3 Code again after the switch so it can start fresh Codex sessions with the selected account. The Windows switcher checks for the T3 desktop and standalone server processes before it changes credentials.
+When T3 uses the shared Codex CLI login, you can leave T3 open and switch while it is idle. The switcher checks local T3 runs before closing Codex Desktop and again just before replacing `auth.json` in the existing `CODEX_HOME`. Queued runs and runs waiting for answers, approvals, or subagents count as active. Wait for them to finish or stop them, then retry the switch.
 
-Switching replaces only `auth.json` within the active `CODEX_HOME`. T3 Code stores its favorites and thread settings separately. Each account's plan determines its limits and available models. The picker can hide favorites that the selected account cannot use.
+The Windows check reads the live T3 database under `%USERPROFILE%\.t3\userdata` and also honors `T3CODE_HOME` for a custom base directory. It covers local T3 servers with the V2 run projection. T3 stores its favorites and thread settings separately from the Codex login.
 
-To switch without quitting T3, set up separate Codex provider instances and select the account in T3's model picker. For existing CLI logins, use the same base `CODEX_HOME` with a separate shadow home for each additional login so T3 can continue the same threads. Follow the [T3 Code Codex provider guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-codex.md#use-multiple-accounts).
+Check the selected account's plan and remaining quota on the confirmation screen. OpenAI reports monthly windows for some plans and 5-hour or weekly windows for others. The model picker displays favorites that the selected account can use. Register the intended Codex login if the confirmation shows a different account or workspace.
 
 ## Shared logic and native boundaries
 

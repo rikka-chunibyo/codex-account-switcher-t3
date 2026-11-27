@@ -26,9 +26,10 @@ public sealed class NativeSettings
     private readonly string publicKeySpkiBase64;
     private CancellationTokenSource? downloadCancellation;
 
-    public NativeSettings()
+    public NativeSettings(bool allowsUpstreamUpdates = true)
         : this(null, null, null, null, null, WindowsUpdater.PublicKeySpkiBase64)
     {
+        AllowsUpstreamUpdates = allowsUpstreamUpdates;
     }
 
     internal NativeSettings(
@@ -47,6 +48,7 @@ public sealed class NativeSettings
         this.publicKeySpkiBase64 = publicKeySpkiBase64;
     }
 
+    internal bool AllowsUpstreamUpdates { get; } = true;
     public string Version => typeof(NativeSettings).Assembly.GetName().Version!.ToString(3);
     public bool LaunchAtLogin
     {
@@ -73,7 +75,7 @@ public sealed class NativeSettings
 
     public async Task CheckUpdatesAsync()
     {
-        if (IsChecking || IsInstalling) return;
+        if (!AllowsUpstreamUpdates || IsChecking || IsInstalling) return;
         IsChecking = true;
         UpdateError = null;
         Changed?.Invoke();
@@ -93,7 +95,7 @@ public sealed class NativeSettings
 
     public async Task InstallUpdateAsync(UpdateRestartHooks restartHooks, bool relaunchInBackground, string updatesRoot)
     {
-        if (AvailableUpdate is not { } update || IsInstalling) return;
+        if (!AllowsUpstreamUpdates || AvailableUpdate is not { } update || IsInstalling) return;
         var currentExe = currentProcessPath();
         if (string.IsNullOrEmpty(currentExe) || !canWriteToDirectory(currentExe))
         {

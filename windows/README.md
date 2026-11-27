@@ -12,17 +12,25 @@ The compact window follows the existing macOS account flow:
 - Manage Accounts uses the same email titles and contains browser sign-in, register current login and removal of inactive accounts. The browser sign-in hint sits to the right of Add Account on one line.
 - Settings take effect immediately: launch at login, tray tooltip percentage, optional 5-hour usage and language.
 - Usage refreshes at startup, when opening the window, and every five minutes. Failed refreshes retain the last good value.
-- Updates are checked hourly against the signed Windows update feed when enabled. Choosing Update downloads the verified EXE, checks its ECDSA P-256 signature and SHA-256 digest, swaps the binary atomically, and relaunches automatically (falling back to the release page if the installation folder is read-only).
+- This local build disables the upstream update feed to prevent a stock build from replacing the fork.
 
 The app opens a centered Windows window with a standard title bar, minimize and close controls, and a taskbar entry. It stays visible when focus moves to another app or the browser. When tray percentage is enabled and usage is available, the tray icon itself shows the selected usage window's remaining percentage as a number; the hover tooltip includes the account name and `%` value. Otherwise the tray uses the original transparent logo. The icon follows the taskbar theme independently of the app theme. It is an additional entry point; reopening the EXE brings the existing window forward. The title-bar Close button hides the window while the tray icon and background work remain active. Left-click the tray icon to reopen the window; right-click it and choose Quit to exit. Active account operations must finish before quitting.
 
+## Switching with T3 Code
+
+For a T3 provider that uses the shared Codex CLI login, finish your turns and quit T3 Code before confirming a switch. Stop any local headless T3 server that uses the same login. Open T3 Code again after the switch so it can start fresh Codex sessions with the selected account. The Windows switcher checks for the T3 desktop and standalone server processes before it changes credentials.
+
+Switching replaces only `auth.json` within the active `CODEX_HOME`. T3 Code stores its favorites and thread settings separately. Each account's plan determines its limits and available models. The picker can hide favorites that the selected account cannot use.
+
+To switch without quitting T3, set up separate Codex provider instances and select the account in T3's model picker. For existing CLI logins, use the same base `CODEX_HOME` with a separate shadow home for each additional login so T3 can continue the same threads. Follow the [T3 Code Codex provider guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-codex.md#use-multiple-accounts).
+
 ## Shared logic and native boundaries
 
-`Sources/SwitcherCore` owns the ordered handoff: close Desktop, verify/save current login, activate target, verify target, commit selection and reopen Desktop. A verification/commit failure performs the same bounded recovery on both platforms.
+`Sources/SwitcherCore` owns the ordered handoff: close Desktop, verify and save the current login, activate and verify the target, and commit the selection. A verification or commit failure triggers recovery on both platforms. On Windows, reopen Codex Desktop manually if you need it.
 
-macOS calls the module directly through its SwiftUI model. Windows starts a bundled `SwitcherHost.exe` child and receives presentation snapshots. Credentials never cross that UI protocol. Windows adapters implement file ACLs/atomic replacement, Desktop discovery and close/open, browser opening, tray and startup integration.
+macOS calls the module directly through its SwiftUI model. Windows starts a bundled `SwitcherHost.exe` child and receives presentation snapshots. Credentials never cross that UI protocol. Windows adapters implement file ACLs and atomic replacement, Desktop discovery and closure, browser opening, tray and startup integration.
 
-Desktop is located from the `OpenAI.Codex` Store manifest (its executable can be `ChatGPT.exe`) and common per-user installation paths. Each close/open rediscovers the installation; matching uses the stable Store application identity or the full executable path. After the user confirms switching, Windows forcibly terminates the matched Desktop processes and their descendants, then waits up to 30 seconds for exit before changing credentials. This works for background, minimized and tray-hidden processes without activating windows or simulating keyboard input. Child processes such as Desktop's app-server are included; independently started CLI sessions and same-named executables at unrelated paths remain running. Inspection, termination or exit-wait failures stop the switch before credentials change.
+Desktop is located from the `OpenAI.Codex` Store manifest (its executable can be `ChatGPT.exe`) and common per-user installation paths. Each switch rediscovers the installation. Matching uses the stable Store application identity or the full executable path. After the user confirms switching, Windows forcibly terminates the matched Desktop processes and their descendants, then waits up to 30 seconds for exit before changing credentials. This works for background, minimized and tray-hidden processes without activating windows or simulating keyboard input. Child processes such as Desktop's app-server are included. Independently started CLI sessions and same-named executables at unrelated paths remain running. Inspection, termination or exit-wait failures stop the switch before credentials change.
 
 The Windows confirmation explains that forced termination interrupts running tasks and may lose unsaved state. Finish or stop Desktop tasks before switching. macOS retains its normal quit flow.
 

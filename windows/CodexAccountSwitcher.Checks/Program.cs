@@ -101,6 +101,7 @@ try {
         CheckSupport.Require(second.State.Settings.ShowsFiveHourUsage, "Settings must survive a host restart.");
         CheckSupport.Require(second.State.Settings.StatusBarUsageWindow == "weekly", "Tray usage selection must survive a host restart.");
     }
+    await T3SwitchChecks.RunAsync(Path.GetFullPath(host), root);
     Console.WriteLine("PASS: native transport, shared snapshots/localization, immediate settings, private ACL and restart persistence.");
     return 0;
 } catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }

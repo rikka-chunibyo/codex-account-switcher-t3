@@ -114,6 +114,8 @@ internal static class Program
             Render(window, Path.Combine(output, "switch-zh.png"));
             Assert(All<TextBlock>(window).Any(text => text.Text.Contains("强制结束") && text.Text.Contains("未保存的状态可能丢失")),
                 "Windows confirmation must explain forced termination before switching.");
+            Assert(All<TextBlock>(window).Any(text => text.Text.Contains("退出 T3 Code") && text.Text.Contains("手动重新打开")),
+                "Windows confirmation must explain quitting T3 and reopening Desktop manually.");
             window.Navigate("manage"); Render(window, Path.Combine(output, "manage-zh.png"));
             Assert(All<TextBlock>(window).Count(text => text.Text.Contains("@example.test")) == 2, "Manage must show account email addresses.");
             Assert(!All<TextBlock>(window).Any(text => text.Text is "Personal" or "Studio"), "Manage must not duplicate the email with a display-name row.");
@@ -478,7 +480,7 @@ internal static class Program
                 ["update_downloading"] = "正在下载更新… %@%", ["update_download_failed"] = "更新下载失败。",
                 ["update_verify_failed"] = "更新签名校验失败，已丢弃安装包。", ["update_readonly_fallback"] = "当前目录不可写，已改为打开下载页面。",
                 ["current_version"] = "当前版本 %@", ["check_for_updates"] = "检查更新", ["cancel"] = "取消", ["switch"] = "切换账号",
-                ["switch_title"] = "切换到 %@？", ["switch_body_windows"] = "将强制结束 Codex Desktop 及其子进程，然后重新打开 Desktop。正在运行的任务会被中断，未保存的状态可能丢失。请先完成或停止 Desktop 任务再切换。独立启动的 CLI 会话保持运行，新 CLI 会话将使用所选账号。"
+                ["switch_title"] = "切换到 %@？", ["switch_body_windows"] = "请先退出 T3 Code，切换后重新打开以加载所选账号。正在运行的 Codex Desktop 将被强制结束，任务可能中断，未保存的状态可能丢失。如有需要，可手动重新打开。新的 CLI 会话将使用所选账号。"
             });
         }
         public Task SetLowUsageThresholdAsync(int? threshold)

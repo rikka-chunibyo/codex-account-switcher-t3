@@ -35,13 +35,13 @@ Under `~/Library/Application Support/Codex Account Switcher/` (macOS, `0700` dir
 1. Validate target profile existence and preflight active registry state.
 2. `closeDesktop`:
    - macOS requests graceful termination of `com.openai.codex` (`/Applications/Codex.app`) and waits up to 30s.
-   - Windows terminates matched Codex Desktop process trees (`DesktopProcessTree`) while preserving independent CLI sessions.
-   - If Codex Desktop is not installed, `closeDesktop` and `reopenDesktop` succeed as no-ops for CLI-only users.
+   - Windows checks that T3 Code has quit, terminates matched Codex Desktop process trees (`DesktopProcessTree`), then checks for T3 again before allowing credential changes. Independent CLI sessions remain running.
+   - On CLI-only setups the Desktop actions skip discovery failures for a missing installation.
 3. `saveCurrentCredential`: Verify the live `auth.json` matches the expected active profile and copy it back into `accounts/<active-id>/auth.json`.
 4. `activateTargetCredential`: Atomically install `accounts/<target-id>/auth.json` into `CODEX_HOME/auth.json`.
 5. `verifyTargetIdentity`: Confirm the newly installed credential decodes to the target profile identity; otherwise restore the previous credential.
 6. `commitActiveAccountID`: Persist the new `activeAccountID` and `lastUsedAt` in `accounts.json` (restoring the previous credential if saving fails).
-7. `reopenDesktop`: Reopen Codex Desktop when installed; surface a dedicated non-fatal warning if reopen fails after activation.
+7. `reopenDesktop`: macOS reopens Codex Desktop and reports a non-fatal warning if launch fails. On Windows, reopen it manually if needed.
 
 ## 5. Isolated `codex app-server` Transport (`CodexClient`)
 

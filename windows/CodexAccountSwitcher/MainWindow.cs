@@ -444,6 +444,13 @@ public sealed class MainWindow : Window
         var reminderRow = Pair(Text(T("low_usage_reminder")), lowUsage);
         reminderRow.Height = 48;
         settings.Children.Add(reminderRow);
+        if (!native.AllowsUpstreamUpdates) {
+            var localVersion = Text(T("current_version").Replace("%@", native.Version), 12);
+            localVersion.Margin = new Thickness(0, 12, 0, 0);
+            settings.Children.Add(localVersion);
+            body.Children.Add(settings);
+            return;
+        }
         var heading = Text(T("settings_updates"), 14, bold: true); heading.Margin = new Thickness(0, 20, 0, 0); settings.Children.Add(heading);
         Toggle(T("automatically_check_updates"), native.AutomaticallyCheckUpdates, value => native.AutomaticallyCheckUpdates = value);
         string hintText;

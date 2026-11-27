@@ -7,6 +7,8 @@
 
 <h1 align="center">Codex Account Switcher</h1>
 
+This local Windows fork guards shared Codex login switches while T3 Code is running and leaves the ChatGPT/Codex Desktop app closed after switching. See [switching with T3 Code](windows/README.md#switching-with-t3-code).
+
 <p align="center">
   <strong>Switch Codex accounts on macOS and Windows.</strong><br>
   Add accounts once, then choose when you need them. No Terminal commands or config-file editing.
@@ -37,7 +39,7 @@
 
 Codex Account Switcher is a free, open-source native app for managing multiple authorized Codex accounts on macOS and Windows. Add personal, work, or client accounts through browser sign-in once, then switch accounts from the macOS menu bar or Windows system tray.
 
-When you confirm a switch, the app closes Codex Desktop (if installed and running), updates `~/.codex/auth.json` atomically, verifies the target identity, and reopens Codex Desktop. CLI-only setups without Codex Desktop installed also switch cleanly. Saved account profiles stay local on your computer.
+When you confirm a switch, the app closes a running Codex Desktop, updates `auth.json` in your Codex home atomically, and verifies the target identity. On macOS, the app reopens Codex Desktop. On Windows, open Codex Desktop manually if you need it. Saved account profiles stay local on your computer.
 
 ## Download
 
@@ -53,7 +55,7 @@ Get the [latest unified release](https://github.com/liuzhao1225/codex-account-sw
 | Feature | Details |
 | --- | --- |
 | **Browser sign-in & local registration** | Add new accounts via Codex's browser login flow or register the currently active `~/.codex/auth.json` login. |
-| **Safe Desktop & CLI handoff** | Closes Codex Desktop, saves the previous credential, installs and verifies the target credential, and reopens Desktop (or switches `auth.json` directly for CLI-only users). Restores the previous credential if verification fails. |
+| **Desktop & CLI handoff** | Closes a running Codex Desktop, saves the previous credential, then installs and verifies the target credential. Restores the previous credential if verification fails. |
 | **Usage & reset tracking** | Displays 7-day usage by default, optional exact 5-hour usage, selectable status-bar/tray percentage window, remaining banked reset counts, and configurable low-usage notifications. |
 | **Live subscription dates** | Refreshes subscription validity, renewal, and delinquency details on both macOS and Windows, with inactive-account 401 token recovery and local caching. |
 | **Use resets before expiry** | Opt-in automation that checks and consumes expiring `codexRateLimits` reset credits across saved accounts 10, 5, and 1 minute before expiry, backed by a bounded crash-resilient local log. |

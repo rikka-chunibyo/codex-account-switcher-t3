@@ -71,7 +71,7 @@ public partial class App : Application
 
             ApplyTheme();
             client = new CoreClient(HostRuntime.Resolve(Assembly.GetExecutingAssembly()), dataPath);
-            native = new NativeSettings();
+            native = new NativeSettings(allowsUpstreamUpdates: false);
             var launchedInBackground = e.Args.Contains("--background");
             var restartHooks = new UpdateRestartHooks(TryBeginUpdateRestart, CancelUpdateRestartReservation, CompleteUpdateRestartAsync);
             window = new MainWindow(client, native, restartHooks, dataPath, updatesRoot, launchedInBackground); MainWindow = window;
@@ -98,10 +98,12 @@ public partial class App : Application
             await client.InitializeAsync();
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
             if (!launchedInBackground) window.OpenWindow();
-            updates = new DispatcherTimer { Interval = TimeSpan.FromHours(1) };
-            updates.Tick += async (_, _) => { if (native.AutomaticallyCheckUpdates) await native.CheckUpdatesAsync(); };
-            updates.Start();
-            if (native.AutomaticallyCheckUpdates) _ = native.CheckUpdatesAsync();
+            if (native.AllowsUpstreamUpdates) {
+                updates = new DispatcherTimer { Interval = TimeSpan.FromHours(1) };
+                updates.Tick += async (_, _) => { if (native.AutomaticallyCheckUpdates) await native.CheckUpdatesAsync(); };
+                updates.Start();
+                if (native.AutomaticallyCheckUpdates) _ = native.CheckUpdatesAsync();
+            }
         } catch (Exception ex) {
             MessageBox.Show(ex.Message, "Codex Account Switcher", MessageBoxButton.OK, MessageBoxImage.Error);
             await QuitAsync();
@@ -261,7 +263,7 @@ public partial class App : Application
         var result = "PASS"; var exitCode = 0;
         try {
             Directory.CreateDirectory(Path.Combine(root, "active"));
-            var host = HostRuntime.Resolve(Assembly.GetExecutingAssembly());
+            var host = HostRuntime.Resolve(Assembly.GetExecutingAssembly(), Path.Combine(root, "runtime"));
             await using var core = new CoreClient(host, Path.Combine(root, "data"), Path.Combine(root, "active"));
             await core.InitializeAsync().WaitAsync(TimeSpan.FromSeconds(30));
             await core.CommandAsync("fiveHour", value: true).WaitAsync(TimeSpan.FromSeconds(10));

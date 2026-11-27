@@ -15,7 +15,8 @@ public sealed class CoreClient : IAccountClient, IAsyncDisposable
     private readonly CancellationTokenSource lifetime = new();
     private readonly Task reader;
     private readonly Task stderr;
-    private readonly DesktopController desktop = new(ct => DesktopController.DiscoverAsync(ct), allowMissingInstallation: true);
+    private readonly DesktopController desktop;
+    private readonly Action ensureT3Stopped;
     private int nextID;
     private int disposing;
     public AccountSnapshot State { get; private set; } = AccountSnapshot.Empty;
@@ -23,7 +24,15 @@ public sealed class CoreClient : IAccountClient, IAsyncDisposable
     public event Action<string, string>? LowUsage;
 
     public CoreClient(string hostPath, string dataPath, string? activeHome = null)
+        : this(hostPath, dataPath, activeHome, new DesktopController(DesktopController.DiscoverAsync, allowMissingInstallation: true),
+            T3SwitchGuard.EnsureStopped)
     {
+    }
+
+    internal CoreClient(string hostPath, string dataPath, string? activeHome, DesktopController desktop, Action ensureT3Stopped)
+    {
+        this.desktop = desktop;
+        this.ensureT3Stopped = ensureT3Stopped;
         context = SynchronizationContext.Current ?? new SynchronizationContext();
         var start = new ProcessStartInfo(hostPath) {
             UseShellExecute = false, CreateNoWindow = true,
@@ -132,10 +141,12 @@ public sealed class CoreClient : IAccountClient, IAsyncDisposable
                     using (Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true })) { }
                     break;
                 case "closeDesktop":
+                    ensureT3Stopped();
                     await desktop.CloseAsync(lifetime.Token);
+                    ensureT3Stopped();
                     break;
                 case "reopenDesktop":
-                    await desktop.OpenAsync(lifetime.Token);
+                    // Older hosts still send this after committing a successful switch.
                     break;
                 default: throw new IOException("Unknown platform operation.");
             }

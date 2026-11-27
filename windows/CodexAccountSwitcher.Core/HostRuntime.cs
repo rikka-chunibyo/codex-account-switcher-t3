@@ -6,7 +6,7 @@ namespace CodexAccountSwitcher.Core;
 
 public static class HostRuntime
 {
-    public static string Resolve(Assembly application)
+    public static string Resolve(Assembly application, string? cacheRoot = null)
     {
         if (Environment.GetEnvironmentVariable("CODEX_SWITCHER_HOST_PATH") is { Length: > 0 } development)
             return Path.GetFullPath(development);
@@ -14,7 +14,7 @@ public static class HostRuntime
             ?? throw new FileNotFoundException("The shared Swift runtime is missing. Build with scripts/package-windows.ps1.");
         using var payload = new MemoryStream();
         resource.CopyTo(payload);
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Codex Account Switcher Runtime");
+        var root = cacheRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Codex Account Switcher Runtime");
         payload.Position = 0;
         return EnsureExtracted(payload, root);
     }

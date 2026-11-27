@@ -45,7 +45,7 @@ private struct LowUsageEnvelope: Encodable {
 private struct DesktopAdapter: DesktopControlling {
     let host: Host
     func closeDesktop() async throws { try await host.platform("closeDesktop") }
-    func reopenDesktop() async throws { try await host.platform("reopenDesktop") }
+    func reopenDesktop() async throws {}
 }
 
 @MainActor

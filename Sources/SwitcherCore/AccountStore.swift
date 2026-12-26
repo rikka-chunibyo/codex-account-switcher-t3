@@ -350,6 +350,25 @@ public actor AccountStore: AccountStoring {
         try saveRegistry(current)
     }
 
+    // Called after the previous usage session is stopped. Only update the saved
+    // profile, preserving its registration, note, and position in the list.
+    func replaceInactiveLogin(id: UUID, from temporaryID: UUID) throws {
+        let registry = try loadRegistry()
+        guard let target = registry.accounts.first(where: { $0.id == id }),
+              registry.activeAccountID != id,
+              !registry.accounts.contains(where: { $0.id == temporaryID })
+        else { throw AccountStoreError.activeCredentialMismatch }
+        if activeCredentialExists() {
+            guard let live = try CredentialIdentity.decode(readChecked(activeHomeURL.appending(path: "auth.json"))),
+                  !live.matches(target) else { throw AccountStoreError.activeCredentialMismatch }
+        }
+        let data = try readChecked(profileHome(id: temporaryID).appending(path: "auth.json"))
+        guard let identity = try CredentialIdentity.decode(data), identity.matches(target) else {
+            throw AccountStoreError.activeCredentialMismatch
+        }
+        try secureAtomicWrite(data, to: profileHome(id: id).appending(path: "auth.json"))
+    }
+
     public func addProfile(_ profile: AccountProfile) throws {
         let authURL = profileHome(id: profile.id).appending(path: "auth.json")
         guard fileManager.fileExists(atPath: authURL.path) else {

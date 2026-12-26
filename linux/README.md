@@ -6,7 +6,6 @@ on the desktop machine. This installs a per-user launcher and a Plasma autostart
 entry. Relaunch after updating. Open **Codex Account Switcher** from the app menu.
 
 - Choose **Save current login** to enroll your existing local Codex login.
-  Use **Add account** to sign into additional profiles in your browser.
 - Select an account for plan, remaining quota, reset times, notes, and login
   status. **Switch account** saves the previous login and checks the local T3
   server for active or queued work before replacing the live login. Already
@@ -15,6 +14,19 @@ entry. Relaunch after updating. Open **Codex Account Switcher** from the app men
 - Closing the window keeps the app in the tray. Reopen it from the icon or app
   menu. **Quit** stops the checks. Disable its entry under Plasma Autostart to
   stop launching at sign-in.
+
+## Sign-in methods
+
+Choose **Add account** or **Sign in again** on a saved inactive profile.
+**Continue in browser** opens the local browser. **Use device code** displays a link
+and a one-time code you can enter on another device. Device login may need to be
+enabled in your ChatGPT security settings or by your workspace administrator.
+
+The switcher uses a separate Codex process and temporary profile for each attempt.
+Approving a sign-in saves the account without activating it. Reauthentication
+requires the same account. Cancel to discard the pending attempt. Background
+quota checks can continue while you wait. Use **Switch account** separately
+once T3 is idle.
 
 ## Renewal and storage
 

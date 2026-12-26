@@ -6,6 +6,15 @@ import preferences as prefs
 
 # English source, Simplified Chinese and Italian.
 STRINGS = """
+Choose how to sign in|选择登录方式|Scegli come accedere
+Continue in browser|在浏览器中继续|Continua nel browser
+Use device code|使用设备代码|Usa codice dispositivo
+Starting sign-in…|正在启动登录…|Accesso in corso…
+Open this link on any device and enter the code.|在任意设备上打开此链接并输入代码。|Apri il link su un dispositivo e inserisci il codice.
+Copy link|复制链接|Copia link
+Copy code|复制代码|Copia codice
+Cancel|取消|Annulla
+Sign-in failed or expired. Try again.|登录失败或已过期，请重试。|Accesso non riuscito o scaduto. Riprova.
 Settings|设置|Impostazioni
 Accounts|账号|Account
 General|通用|Generale

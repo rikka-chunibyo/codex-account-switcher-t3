@@ -62,9 +62,15 @@ internal static class RpcFixture
                     primary = new { usedPercent = 33, windowDurationMins = 300, resetsAt = 2_000_000_000 },
                     secondary = new { usedPercent = 58, windowDurationMins = 10080, resetsAt = 2_000_000_000 } } },
                 "account/rateLimitResetCredit/consume" => new { outcome = "reset" },
+                "account/login/start" when scenario == "device" => new {
+                    loginId = "fixture", verificationUrl = "https://auth.openai.com/codex/device", userCode = "SAMPLE" },
                 "account/login/start" => new { authUrl = "https://example.test/sign-in" },
                 _ => new { }
             };
+            if (method == "account/login/start" && scenario == "device") {
+                await Console.Out.WriteLineAsync(JsonSerializer.Serialize(new {
+                    method = "account/login/completed", @params = new { loginId = "fixture", success = true } }));
+            }
             if (method == "account/login/start" && scenario == "login") {
                 await Console.Out.WriteLineAsync(JsonSerializer.Serialize(new { method = "account/login/completed", @params = new { success = true } }));
             }

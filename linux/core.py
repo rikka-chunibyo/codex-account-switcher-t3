@@ -101,7 +101,7 @@ def environment(home):
 
 
 @contextmanager
-def server(home):
+def server(home, cancelled=None):
     args = ["codex", "app-server", "-c", 'cli_auth_credentials_store="file"']
     for name in ("plugins", "remote_plugin", "apps", "shell_snapshot"):
         args.extend(["-c", f"features.{name}=false"])
@@ -109,24 +109,44 @@ def server(home):
                           stderr=subprocess.DEVNULL, bufsize=0) as proc, selectors.DefaultSelector() as sel:
         sel.register(proc.stdout, selectors.EVENT_READ)
         pending = bytearray()
+        completed = {}
         def call(method, params, rid):
+            waiting = method == "account/login/completed"
             msg = dict(method=method, params=params)
             if rid is not None:
                 msg["id"] = rid
-            proc.stdin.write(json.dumps(msg).encode() + b"\n")
-            deadline = time.monotonic() + 30
-            while rid is not None:
+            if not waiting:
+                proc.stdin.write(json.dumps(msg).encode() + b"\n")
+            deadline = time.monotonic() + (600 if waiting else 30)
+            while waiting or rid is not None:
+                if waiting and params["loginId"] in completed:
+                    return completed.pop(params["loginId"])
+                if cancelled and cancelled():
+                    if waiting:
+                        proc.stdin.write(json.dumps(dict(method="account/login/cancel",
+                                                         params=params, id=99)).encode() + b"\n")
+                    raise Problem("Sign-in cancelled.")
                 while b"\n" not in pending:
-                    if not sel.select(deadline - time.monotonic()):
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
                         raise TimeoutError
+                    if not sel.select(min(remaining, 0.25) if cancelled else remaining):
+                        if cancelled and cancelled():
+                            break
+                        continue
                     chunk = os.read(proc.stdout.fileno(), 65536)
                     if not chunk:
                         raise Problem("Codex stopped. Check your CLI installation.")
                     pending.extend(chunk)
+                if b"\n" not in pending:
+                    continue
                 line, _, rest = pending.partition(b"\n")
                 pending[:] = rest
                 reply = json.loads(line)
-                if reply.get("id") == rid and "method" not in reply:
+                if reply.get("method") == "account/login/completed":
+                    data = reply["params"]
+                    completed[data["loginId"]] = data
+                if not waiting and reply.get("id") == rid and "method" not in reply:
                     if "error" in reply:
                         message = str(reply["error"]).lower()
                         if any(x in message for x in ("401", "revoked", "expired", "reused", "invalid_grant")):
@@ -206,14 +226,24 @@ def register(home, expected=None):
     return key
 
 
-def login(expected=None):
-    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
-        result = subprocess.run(["codex", "login", "-c", 'cli_auth_credentials_store="file"'],
-                                cwd=tmp, env=environment(tmp), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, timeout=300)
-        if result.returncode:
-            raise Problem("Browser login failed. Check Codex and try again.")
-        return register(Path(tmp), expected)
+def login(home, device, present, cancelled):
+    # Always run a dedicated app-server. Never sign in on T3's running session.
+    if home.resolve() == LIVE.resolve() or (home / "auth.json").exists():
+        raise Problem("Sign-in requires an empty temporary profile.")
+    with server(home, cancelled) as call:
+        kind = "chatgptDeviceCode" if device else "chatgpt"
+        start = call("account/login/start", {"type": kind}, 1)
+        login_id = start["loginId"]
+        url = start["verificationUrl" if device else "authUrl"]
+        code = start["userCode"] if device else ""
+        if not login_id or not url.startswith("https://auth.openai.com/") or (device and not code):
+            raise Problem("Unexpected Codex sign-in response.")
+        if not cancelled():
+            present(url, code)
+        result = call("account/login/completed", {"loginId": login_id}, None)
+        if result.get("success") is not True:
+            raise Problem("Sign-in failed or expired. Try again.")
+    identity(home)
 
 
 def switch(key):

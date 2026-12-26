@@ -464,7 +464,13 @@ open class AccountController {
         }
     }
 
-    public func addAccount() {
+    public private(set) var devicePrompt: DevicePrompt? {
+        willSet { if newValue != devicePrompt { prepareForMutation() } }
+        didSet { if devicePrompt != oldValue { finishMutation() } }
+    }
+
+    public func addAccount(device: Bool = false, replacing: UUID? = nil) {
+        if let replacing, replacing == activeAccountID { return }
         guard !isMutating, !isAddingAccount else { return }
         withBatchedUpdates {
             visibleError = nil
@@ -472,7 +478,8 @@ open class AccountController {
         }
         addAccountTask = Task { [weak self] in
             guard let self else { return }
-            await self.performAddAccount()
+            await self.performAddAccount(device: device, replacing: replacing)
+            self.devicePrompt = nil
             self.isAddingAccount = false
             self.addAccountTask = nil
         }
@@ -482,12 +489,31 @@ open class AccountController {
         addAccountTask?.cancel()
     }
 
-    private func performAddAccount() async {
+    private func performAddAccount(device: Bool, replacing: UUID?) async {
         let id = UUID()
         do {
             let home = try await store.createProfileDirectory(id: id)
             try Task.checkCancellation()
-            let identity = try await codex.login(profileHome: home)
+            let identity: AccountIdentity
+            if device {
+                identity = try await codex.deviceLogin(profileHome: home) { [weak self] prompt in
+                    self?.devicePrompt = prompt
+                }
+            } else {
+                identity = try await codex.login(profileHome: home)
+            }
+            try Task.checkCancellation()
+            if let replacing {
+                let target = try await store.profile(id: replacing)
+                guard identity.matches(target) else { throw AccountStoreError.activeCredentialMismatch }
+                isMutating = true
+                defer { isMutating = false; refreshWeeklyUsage() }
+                try await cancelUsageRefresh()
+                try Task.checkCancellation()
+                try await store.replaceInactiveLogin(id: replacing, from: id)
+                try await store.discardUnregisteredProfile(id: id)
+                return
+            }
             try Task.checkCancellation()
             let profile = AccountProfile(
                 id: id,

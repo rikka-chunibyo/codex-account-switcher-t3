@@ -170,7 +170,12 @@ private let fixtureExecutable: String? = {
             } else if (strcmp(method, "account/rateLimitResetCredit/consume") == 0) {
                 result = "{\"outcome\":\"reset\"}";
             } else if (strcmp(method, "account/login/start") == 0) {
-                result = "{\"authUrl\":\"https://example.test/sign-in\"}";
+                if (strcmp(scenario, "device") == 0 && strstr(line, "chatgptDeviceCode")) {
+                    result = "{\"loginId\":\"fixture\",\"verificationUrl\":\"https://auth.openai.com/codex/device\",\"userCode\":\"SAMPLE\"}";
+                    fputs("{\"method\":\"account/login/completed\",\"params\":{\"loginId\":\"fixture\",\"success\":true}}\n", stdout);
+                } else {
+                    result = "{\"authUrl\":\"https://example.test/sign-in\"}";
+                }
             }
 
             if (strcmp(method, "account/login/start") == 0 && strcmp(scenario, "login") == 0) {
@@ -232,6 +237,16 @@ struct CodexClientTransportTests {
         #expect(usage.fiveHourRemainingPercent == 67)
         #expect(usage.resetCreditsRemaining == 2)
         try await client.stopUsageSessions()
+    }
+
+    @Test func deviceLoginAcceptsEarlyCompletion() async throws {
+        let home = try fixtureHome("device")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let identity = try await makeClient().deviceLogin(profileHome: home) { prompt in
+            #expect(prompt.userCode == "SAMPLE")
+            #expect(prompt.verificationURL == "https://auth.openai.com/codex/device")
+        }
+        #expect(identity.email == "fixture@example.test")
     }
 
     @Test func loginAcceptsCompletionBeforeStartResponse() async throws {

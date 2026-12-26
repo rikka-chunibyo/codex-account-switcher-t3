@@ -128,6 +128,7 @@ public sealed record AccountRow(
 
 public sealed record Preferences(string Language = "system", bool ShowsMenuBarPercentage = true, bool ShowsFiveHourUsage = false,
     string StatusBarUsageWindow = "fiveHour", bool AutoResetEnabled = false, int? LowUsageThreshold = null);
+public sealed record DevicePrompt(string VerificationUrl, string UserCode);
 public sealed record AccountSnapshot(
     AccountRow[] Accounts,
     Guid? ActiveAccountID,
@@ -137,7 +138,7 @@ public sealed record AccountSnapshot(
     bool ActiveIdentityConfirmed,
     string? Error,
     Dictionary<string, string>? Strings,
-    int? ActiveRemainingPercent = null)
+    int? ActiveRemainingPercent = null, DevicePrompt? DevicePrompt = null)
 {
     public static AccountSnapshot Empty { get; } = new([], null, new(), false, false, true, null, []);
     public string Text(string key) => Strings != null && Strings.TryGetValue(key, out var value) ? value : key;

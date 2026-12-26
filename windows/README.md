@@ -14,6 +14,19 @@ The Windows app follows the Linux account manager layout using native WPF contro
 
 The app opens a centered Windows window with a standard title bar, minimize and close controls, and a taskbar entry. It stays visible when focus moves to another app or the browser. When tray percentage is enabled and usage is available, the tray icon itself shows the selected usage window's remaining percentage as a number; the hover tooltip includes the account name and `%` value. Otherwise the tray uses the original transparent logo. The icon follows the taskbar theme independently of the app theme. It is an additional entry point; reopening the EXE brings the existing window forward. The title-bar Close button hides the window while the tray icon and background work remain active. Left-click the tray icon to reopen the window; right-click it and choose Quit to exit. Active account operations must finish before quitting.
 
+## Sign-in methods
+
+Choose **Add account** or **Sign in again** on a saved inactive profile.
+**Continue in browser** opens the local browser. **Use device code** displays a link
+and a one-time code you can enter on another device. Device login may need to be
+enabled in your ChatGPT security settings or by your workspace administrator.
+
+The switcher uses a separate Codex process and temporary profile for each attempt.
+Approving a sign-in saves the account without activating it. Reauthentication
+requires the same account. Cancel to discard the pending attempt. Background
+quota checks can continue while you wait. Use **Switch account** separately
+once T3 is idle.
+
 ## Switching with T3 Code
 
 When T3 uses the shared Codex CLI login, you can leave T3 open and switch while it is idle. The switcher checks local T3 runs before closing Codex Desktop and again just before replacing `auth.json` in the existing `CODEX_HOME`. Queued runs and runs waiting for answers, approvals, or subagents count as active. Wait for them to finish or stop them, then retry the switch.

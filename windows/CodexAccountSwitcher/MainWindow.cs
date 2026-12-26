@@ -146,7 +146,7 @@ public sealed class MainWindow : Window
             register.IsEnabled &= !State.IsAddingAccount;
             commands.Children.Add(register);
             commands.Children.Add(Button(T(State.IsAddingAccount ? "cancel_add_account" : "add_account"),
-                () => _ = Run(State.IsAddingAccount ? "cancelAdd" : "add"), "\uE710"));
+                ChooseSignIn, "\uE710"));
             var refresh = Button(T("refresh_usage"), RefreshUsage, "\uE72C");
             refresh.ToolTip = T("refresh_usage");
             AutomationProperties.SetName(refresh, T("refresh_usage"));
@@ -171,11 +171,14 @@ public sealed class MainWindow : Window
             AutomationProperties.SetName(header.Children[0], T("back"));
             var title = target != null && page is "switch" or "remove"
                 ? T(page + "_title").Replace("%@", target.Profile.ConfirmationTitle)
-                : T(page switch { "settings" => "settings", "note" => "edit_account_note", _ => "accounts" });
+                : T(page switch { "signin" => "choose_sign_in", "settings" => "settings", "note" => "edit_account_note", _ => "accounts" });
             var heading = Text(title, 20, bold: true); heading.Margin = new Thickness(12, 0, 0, 0); header.Children.Add(heading);
             body.Children.Add(header);
         }
-        if (page is "switch" or "remove") Confirmation(body);
+        if (State.IsAddingAccount && State.DevicePrompt is { } prompt && page is "accounts" or "manage")
+            ShowDevicePrompt(body, prompt);
+        if (page == "signin") SignIn(body);
+        else if (page is "switch" or "remove") Confirmation(body);
         else if (page == "settings") Settings(body);
         else if (page == "note" && target is { } edited) EditNote(body, edited.Profile);
         else Accounts(body, page == "manage");
@@ -262,6 +265,11 @@ public sealed class MainWindow : Window
                     var remove = Button(T("remove"), () => { target = row; page = "remove"; Render(); });
                     remove.IsEnabled &= !active && !State.IsAddingAccount;
                     actions.Children.Add(remove);
+                    if (!active) {
+                        var again = Button(T("sign_in_again"), () => { target = row; page = "signin"; Render(); });
+                        again.IsEnabled &= !State.IsAddingAccount;
+                        actions.Children.Add(again);
+                    }
                     var use = Button(T("switch"), () => { target = row; page = "switch"; Render(); });
                     use.IsEnabled &= !active && !State.IsAddingAccount;
                     use.BorderBrush = B("Accent");
@@ -360,8 +368,9 @@ public sealed class MainWindow : Window
         body.Children.Add(area);
         if (manage) {
             var actions = new StackPanel { Margin = new Thickness(20, 0, 20, 20) };
-            var add = Button(T(State.IsAddingAccount ? "cancel_add_account" : "add_account"), () => _ = Run(State.IsAddingAccount ? "cancelAdd" : "add"), State.IsAddingAccount ? "\uE711" : "\uE710");
-            var hint = Text(T(State.IsAddingAccount ? "sign_in_pending_hint" : "sign_in_hint"), 12, muted: true);
+            var add = Button(T(State.IsAddingAccount ? "cancel_add_account" : "add_account"), ChooseSignIn, State.IsAddingAccount ? "\uE711" : "\uE710");
+            var hint = Text(T(State.DevicePrompt != null ? "device_hint" :
+                State.IsAddingAccount ? "sign_in_pending_hint" : "sign_in_hint"), 12, muted: true);
             hint.ToolTip = hint.Text;
             hint.Margin = new Thickness(8, 0, 0, 0);
             var addRow = new Grid { Margin = new Thickness(0, 0, 0, 8) };
@@ -373,6 +382,54 @@ public sealed class MainWindow : Window
             register.IsEnabled &= !State.IsAddingAccount; register.HorizontalAlignment = HorizontalAlignment.Left;
             actions.Children.Add(register); body.Children.Add(actions);
         }
+    }
+
+    private void ChooseSignIn()
+    {
+        if (State.IsAddingAccount) _ = Run("cancelAdd");
+        else Navigate("signin");
+    }
+
+    private void SignIn(StackPanel body)
+    {
+        var panel = new StackPanel { Margin = new Thickness(20), HorizontalAlignment = HorizontalAlignment.Left };
+        var id = target?.Profile.Id;
+        if (target != null) panel.Children.Add(Text(target.Profile.Email ?? target.DisplayTitle, 15, bold: true));
+        void Start(bool device)
+        {
+            Navigate("accounts");
+            _ = Run("add", id, value: device);
+        }
+        foreach (var device in new[] { false, true }) {
+            var option = Button(T(device ? "device_login" : "browser_login"), () => Start(device));
+            option.Margin = new Thickness(0, 12, 0, 0);
+            option.MinWidth = 260;
+            panel.Children.Add(option);
+        }
+        body.Children.Add(panel);
+    }
+
+    private void ShowDevicePrompt(StackPanel body, DevicePrompt prompt)
+    {
+        var panel = new StackPanel { Margin = new Thickness(20, 0, 20, 16) };
+        panel.Children.Add(Text(T("device_hint"), 14));
+        panel.Children.Add(Text(prompt.UserCode, 24, bold: true));
+        var actions = new WrapPanel();
+        void TryAction(Action action)
+        {
+            try { action(); }
+            catch (Exception ex) { localError = ex.Message; Render(); }
+        }
+        var link = Button(prompt.VerificationUrl, () => TryAction(() => {
+            if (Uri.TryCreate(prompt.VerificationUrl, UriKind.Absolute, out var uri)
+                && uri.Scheme == "https" && uri.Host == "auth.openai.com")
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }));
+        actions.Children.Add(link);
+        actions.Children.Add(Button(T("copy_link"), () => TryAction(() => Clipboard.SetText(prompt.VerificationUrl))));
+        actions.Children.Add(Button(T("copy_code"), () => TryAction(() => Clipboard.SetText(prompt.UserCode))));
+        panel.Children.Add(actions);
+        body.Children.Add(panel);
     }
 
     private void EditNote(StackPanel body, Profile profile)

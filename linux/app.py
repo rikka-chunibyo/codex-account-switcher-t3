@@ -3,13 +3,14 @@ import fcntl
 import os
 import sys
 import time
+import tempfile
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtGui import QIcon
+from PyQt6.QtCore import Qt, QUrl, QThread, QTimer, pyqtSignal
+from PyQt6.QtGui import QIcon, QDesktopServices
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+    QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
     QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon,
     QVBoxLayout, QWidget, QLineEdit, QSplitter, QStackedWidget,
 )
@@ -59,6 +60,93 @@ def label(layout, text="", style=""):
     return w
 
 
+class SignIn(QThread):
+    prompt = pyqtSignal(str, str)
+
+    def __init__(self, home, device):
+        super().__init__()
+        self.home = home
+        self.device = device
+        self.error = None
+
+    def run(self):
+        try:
+            core.login(self.home, self.device, self.prompt.emit, self.isInterruptionRequested)
+        except Exception:
+            self.error = "Sign-in failed or expired. Try again."
+
+
+class LoginDialog(QDialog):
+    def __init__(self, window, home, expected):
+        super().__init__(window)
+        self.t = window.t
+        self.home = home
+        self.job = None
+        self.cancelled = False
+        self.setWindowTitle(self.t("Sign in again" if expected else "+ Add account"))
+        self.setMinimumWidth(420)
+        self.panel = QVBoxLayout(self)
+        self.panel.setContentsMargins(22, 20, 22, 20)
+        if expected:
+            label(self.panel, window.names[expected])
+        self.hint = label(self.panel, self.t("Choose how to sign in"), "font-size:17px;font-weight:600")
+        self.web = button(self.panel, self.t("Continue in browser"), lambda: self.begin(False))
+        self.device = button(self.panel, self.t("Use device code"), lambda: self.begin(True))
+        self.link = button(self.panel, "", self.open_url)
+        self.code = label(self.panel, "", "font-size:24px;font-weight:600")
+        self.code.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.copy_url = button(self.panel, self.t("Copy link"), lambda: QApplication.clipboard().setText(self.url))
+        self.copy_code = button(self.panel, self.t("Copy code"), lambda: QApplication.clipboard().setText(self.code.text()))
+        for widget in (self.link, self.code, self.copy_url, self.copy_code):
+            widget.hide()
+        self.cancel = button(self.panel, self.t("Cancel"), self.reject)
+
+    def begin(self, device):
+        self.device.hide()
+        self.web.hide()
+        self.hint.setText(self.t("Starting sign-in…"))
+        self.job = SignIn(self.home, device)
+        self.job.prompt.connect(self.present)
+        self.job.finished.connect(self.finish)
+        self.job.start()
+
+    def present(self, url, code):
+        if self.cancelled:
+            return
+        self.url = url
+        self.link.show()
+        if code:
+            self.hint.setText(self.t("Open this link on any device and enter the code."))
+            self.link.setText(url)
+            self.code.setText(code)
+            for widget in (self.code, self.copy_url, self.copy_code):
+                widget.show()
+        else:
+            self.hint.setText(self.t("Complete sign-in in your browser…"))
+            self.link.setText(self.t("Continue in browser"))
+            self.open_url()
+
+    def open_url(self):
+        QDesktopServices.openUrl(QUrl(self.url))
+
+    def reject(self):
+        self.cancelled = True
+        if self.job and self.job.isRunning():
+            self.cancel.setEnabled(False)
+            self.job.requestInterruption()
+        else:
+            super().reject()
+
+    def finish(self):
+        if self.cancelled:
+            super().reject()
+        elif self.job.error:
+            QMessageBox.warning(self, TITLE, self.t(self.job.error))
+            super().reject()
+        else:
+            self.accept()
+
+
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -66,6 +154,7 @@ class Window(QMainWindow):
         self.resize(870, 540)
         self.options = prefs.read()
         self.info = {}
+        self.login_pending = False
         self.busy = False
         self.tray = QSystemTrayIcon(QApplication.windowIcon(), self)
         self.menu = QMenu(self)
@@ -97,7 +186,7 @@ class Window(QMainWindow):
         self.heading = label(top, "Accounts", "font-size:23px; font-weight:600")
         top.addStretch()
         self.register = button(top, "Save current login", lambda: self.start(lambda: core.register(core.LIVE)))
-        self.add = button(top, "+ Add account", lambda: self.start(core.login, "Complete sign-in in your browser…"))
+        self.add = button(top, "+ Add account", lambda: self.choose_login())
         self.update_all = button(top, "Refresh all", self.start)
         self.settings_button = button(top, "Settings", self.show_settings)
         split = QSplitter()
@@ -327,6 +416,7 @@ class Window(QMainWindow):
         self.reload()
         for control in (self.add, self.register, self.update_all, self.refresh_action, self.quit_action):
             control.setEnabled(True)
+        self.quit_action.setEnabled(not self.login_pending)
         self.summary()
         due = [self.info[key]["checkpoint"] for key in self.names if self.info.get(key, {}).get("checkpoint")]
         delay = min(300, min(due) - time.time()) if due and self.options["auto_reset"] else 300
@@ -360,7 +450,35 @@ class Window(QMainWindow):
         if key == self.active:
             QMessageBox.information(self, TITLE, self.t("Run codex login in a terminal for the active account, then click Save current login."))
             return
-        self.start(lambda: core.login(key), "Complete sign-in in your browser…")
+        self.choose_login(key)
+
+    def choose_login(self, expected=None):
+        if self.login_pending or self.busy:
+            return
+        self.login_pending = True
+        self.quit_action.setEnabled(False)
+        tmp = tempfile.TemporaryDirectory(dir=core.ROOT)
+        dialog = LoginDialog(self, Path(tmp.name), expected)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        dialog.deleteLater()
+        if not accepted:
+            tmp.cleanup()
+            self.login_pending = False
+            self.quit_action.setEnabled(not self.busy)
+            return
+
+        def save():
+            with tmp as home:
+                core.register(Path(home), expected)
+
+        # Serialize profile replacement with periodic token rotation.
+        def commit():
+            if self.busy:
+                QTimer.singleShot(100, commit)
+                return
+            self.login_pending = False
+            self.start(save)
+        commit()
 
 
 def main():

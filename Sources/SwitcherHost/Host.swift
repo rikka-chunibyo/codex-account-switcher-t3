@@ -147,7 +147,7 @@ final class Host {
         guard let model = controller else { throw HostError.message("Initialize the host first.") }
         switch request.command {
         case "refresh": model.refreshWeeklyUsage()
-        case "add": model.addAccount()
+        case "add": model.addAccount(device: request.value == true, replacing: request.accountID)
         case "cancelAdd": model.cancelAddingAccount()
         case "register": await model.registerCurrentAccount()
         case "switch":

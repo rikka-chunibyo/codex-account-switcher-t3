@@ -132,6 +132,63 @@ class Tests(unittest.TestCase):
         with patch("time.time", return_value=1950):
             prefs.checkpoints(lambda *_: self.fail("repeated reset"), self.ada, [credit])
 
+    def test_isolated_login(self):
+        before = core.live()
+        for device in (True, False):
+            home = core.HOME / ("device" if device else "browser")
+            home.mkdir()
+            @contextmanager
+            def fake(path, cancelled):
+                self.assertEqual(path, home)
+                def call(method, params, rid):
+                    if method == "account/login/start":
+                        self.assertEqual(params["type"], "chatgptDeviceCode" if device else "chatgpt")
+                        return dict(loginId="fixture", verificationUrl="https://auth.openai.com/codex/device",
+                                    userCode="SAMPLE", authUrl="https://auth.openai.com/test")
+                    self.assertEqual((method, params), ("account/login/completed", {"loginId": "fixture"}))
+                    setup(path, "grace")
+                    return dict(success=True)
+                yield call
+            prompts = []
+            with patch.object(core, "server", fake):
+                core.login(home, device, lambda *args: prompts.append(args), lambda: False)
+            self.assertEqual(prompts[0][1], "SAMPLE" if device else "")
+            with self.assertRaises(core.Problem):
+                core.register(home, self.ada)
+            self.assertEqual(core.register(home, self.grace), self.grace)
+            self.assertEqual(core.live(), before)
+
+    def test_device_transport(self):
+        home = core.HOME / "session"
+        home.mkdir()
+        cli = home / "codex"
+        cli.write_text("""#!/usr/bin/python3
+import json, sys
+from pathlib import Path
+for line in sys.stdin:
+    msg = json.loads(line)
+    if msg["method"] == "initialize":
+        print(json.dumps(dict(id=0, result={})), flush=True)
+    if msg["method"] == "account/login/start":
+        for login in ("other", "right"):
+            print(json.dumps(dict(method="account/login/completed",
+                                  params=dict(loginId=login, success=login=="right"))), flush=True)
+        print(json.dumps(dict(id=1, result=dict(loginId="right"))), flush=True)
+    if msg["method"] == "account/login/cancel":
+        Path("cancelled").write_text(msg["params"]["loginId"])
+""")
+        cli.chmod(0o700)
+        with patch.dict(os.environ, PATH=str(home)):
+            with core.server(home, lambda: False) as call:
+                start = call("account/login/start", {}, 1)
+                self.assertTrue(call("account/login/completed", start, None)["success"])
+            stop = False
+            with core.server(home, lambda: stop) as call:
+                stop = True
+                with self.assertRaises(core.Problem):
+                    call("account/login/completed", {"loginId": "cancel-me"}, None)
+        self.assertEqual((home / "cancelled").read_text(), "cancel-me")
+
     def test_ui(self):
         import app
         qt = app.QApplication.instance() or app.QApplication([])
@@ -152,6 +209,27 @@ class Tests(unittest.TestCase):
             window.accounts.setCurrentRow(1 - window.accounts.currentRow())
             self.assertTrue(window.use.isEnabled())
             from PyQt6.QtWidgets import QCheckBox, QComboBox
+            def pending_login(home, device, show, cancelled):
+                show("https://auth.openai.com/codex/device", "SAMPLE")
+                while not cancelled():
+                    time.sleep(0.01)
+            with patch.object(core, "login", pending_login):
+                dialog = app.LoginDialog(window, core.HOME, self.grace)
+                dialog.device.click()
+                for _ in range(100):
+                    qt.processEvents()
+                    if dialog.code.text():
+                        break
+                    time.sleep(0.01)
+                self.assertEqual(dialog.code.text(), "SAMPLE")
+                window.start()
+                self.assertTrue(window.worker.wait(5000))
+                qt.processEvents()
+                self.assertTrue(dialog.job.isRunning())
+                dialog.cancel.click()
+                self.assertTrue(dialog.job.wait(5000))
+                qt.processEvents()
+                self.assertTrue(dialog.cancelled)
             window.settings_button.click()
             self.assertEqual(window.pages.currentIndex(), 1)
             page = window.pages.currentWidget()

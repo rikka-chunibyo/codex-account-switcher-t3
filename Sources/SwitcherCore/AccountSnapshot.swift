@@ -21,6 +21,7 @@ public struct AccountSnapshot: Encodable, Sendable {
     public let settings: AppSettings
     public let isMutating: Bool
     public let isAddingAccount: Bool
+    public let devicePrompt: DevicePrompt?
     public let activeIdentityConfirmed: Bool
     public let error: String?
     public let strings: [String: String]?
@@ -56,6 +57,7 @@ extension AccountController {
             settings: settings,
             isMutating: isMutating,
             isAddingAccount: isAddingAccount,
+            devicePrompt: devicePrompt,
             activeIdentityConfirmed: activeIdentityConfirmed,
             error: visibleError.map { $0.messageKey.map(text) ?? $0.message },
             strings: includeStrings ? L10n.allStrings(language: settings.language) : nil

@@ -80,6 +80,14 @@ internal static class Program
             var other = new Window { Width = 100, Height = 100, ShowInTaskbar = false };
             other.Show(); other.Activate(); other.Close();
             Assert(window.IsVisible, "Losing focus must not dismiss the account window.");
+            var choose = All<Button>(window).Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == client.State.Text("add_account"));
+            choose.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            Assert(window.CurrentPage == "signin" && client.Commands.Count == 0, "The chooser must not start a login.");
+            foreach (var method in new[] { "browser_login", "device_login" })
+                Assert(All<Button>(window).Any(button => System.Windows.Automation.AutomationProperties.GetName(button) == client.State.Text(method)), "Missing login option.");
+            window.Navigate("accounts");
+            window.UpdateLayout();
             var active = All<Button>(window).Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == "personal@example.test");
             active.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.UpdateLayout();
@@ -198,12 +206,14 @@ internal static class Program
             Assert(client.Commands.Count == beforeClose, "Hiding must not send account commands.");
             window.OpenWindow();
             Assert(window.IsVisible && !closed, "The tray must be able to reopen the same window.");
-            client.State = client.State with { IsAddingAccount = true };
+            client.State = client.State with { IsAddingAccount = true,
+                DevicePrompt = new("https://auth.openai.com/codex/device", "SAMPLE") };
             window.Navigate("accounts");
             window.Hide();
             window.OpenWindow();
             Assert(window.CurrentPage == "manage", "Reopening a pending login must restore its cancellation page.");
             Render(window, Path.Combine(output, "pending-sign-in-reopened-zh.png"));
+            Assert(All<TextBlock>(window).Any(block => block.Text == "SAMPLE"), "Reopening must show the pending code.");
             Assert(All<Button>(window).Any(button => System.Windows.Automation.AutomationProperties.GetName(button) == client.State.Text("cancel_add_account") && button.IsEnabled),
                 "The pending login must remain cancellable after reopening.");
             client.State = client.State with { IsAddingAccount = false };

@@ -842,6 +842,13 @@ public enum ResetCreditOutcome: String, Codable, Sendable {
     case reset, nothingToReset, noCredit, alreadyRedeemed
 }
 
+public struct DevicePrompt: Codable, Equatable, Sendable {
+    public let verificationURL: String
+    public let userCode: String
+}
+
+public typealias DevicePresenter = @MainActor @Sendable (DevicePrompt) -> Void
+
 public protocol AccountClient: CodexIdentityReading {
     func readWeeklyUsage(profileHome: URL) async throws -> WeeklyUsage
     func stopUsageSessions() async throws
@@ -850,9 +857,14 @@ public protocol AccountClient: CodexIdentityReading {
     func consumeResetCredit(profileHome: URL, creditID: String, idempotencyKey: String) async throws -> ResetCreditOutcome
     func refreshIdentity(profileHome: URL) async throws -> AccountIdentity
     func login(profileHome: URL) async throws -> AccountIdentity
+    func deviceLogin(profileHome: URL, present: @escaping DevicePresenter) async throws -> AccountIdentity
 }
 
 extension AccountClient {
+    public func deviceLogin(profileHome: URL, present: @escaping DevicePresenter) async throws -> AccountIdentity {
+        throw CodexClientError.loginFailed("Device sign-in is unavailable.")
+    }
+
     public func stopUsageSessions() async throws {}
     public func stopUsageSession(profileHome: URL) async throws { try await stopUsageSessions() }
     public func forgetUsageSession(profileHome: URL) async throws { try await stopUsageSession(profileHome: profileHome) }
@@ -1017,28 +1029,42 @@ public struct CodexClient: AccountClient {
     }
 
     public func login(profileHome: URL) async throws -> AccountIdentity {
-        try await withSession(profileHome: profileHome) { session in
+        try await signIn(profileHome: profileHome, present: nil)
+    }
+
+    public func deviceLogin(profileHome: URL, present: @escaping DevicePresenter) async throws -> AccountIdentity {
+        try await signIn(profileHome: profileHome, present: present)
+    }
+
+    private func signIn(profileHome: URL, present: DevicePresenter?) async throws -> AccountIdentity {
+        try await withSession(profileHome: profileHome, useProfileAuthenticationOnly: true) { session in
             let start = try await session.request(
-                method: "account/login/start",
-                id: 1,
-                params: [
-                    "type": "chatgpt",
-                    "useHostedLoginSuccessPage": true,
-                    "appBrand": "codex",
-                ],
+                method: "account/login/start", id: 1,
+                params: present == nil
+                    ? ["type": "chatgpt", "useHostedLoginSuccessPage": true, "appBrand": "codex"]
+                    : ["type": "chatgptDeviceCode"],
                 timeout: requestTimeout
             )
-            guard let authURLString = start["authUrl"]?.stringValue,
-                  let authURL = URL(string: authURLString)
-            else {
-                throw CodexClientError.malformedResponse
+            if let present {
+                guard let url = start["verificationUrl"]?.stringValue,
+                      url.hasPrefix("https://auth.openai.com/"),
+                      let code = start["userCode"]?.stringValue, !code.isEmpty,
+                      let id = start["loginId"]?.stringValue, !id.isEmpty
+                else { throw CodexClientError.malformedResponse }
+                await present(DevicePrompt(verificationURL: url, userCode: code))
+            } else {
+                guard let value = start["authUrl"]?.stringValue, let url = URL(string: value)
+                else { throw CodexClientError.malformedResponse }
+                try await openBrowser(url)
             }
-            try await openBrowser(authURL)
 
             let completion = try await session.notification(
                 method: "account/login/completed",
                 timeout: .seconds(600)
             )
+            if let id = start["loginId"]?.stringValue, completion["loginId"]?.stringValue != id {
+                throw CodexClientError.malformedResponse
+            }
             guard completion["success"]?.boolValue == true else {
                 throw CodexClientError.loginFailed(
                     completion["error"]?.stringValue ?? "The sign-in did not complete."

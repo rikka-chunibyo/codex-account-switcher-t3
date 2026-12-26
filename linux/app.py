@@ -11,9 +11,11 @@ from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
     QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSystemTrayIcon,
-    QVBoxLayout, QWidget, QLineEdit, QSplitter,
+    QVBoxLayout, QWidget, QLineEdit, QSplitter, QStackedWidget,
 )
 import core
+import preferences as prefs
+import settings_ui
 
 TITLE = "Codex Account Switcher"
 
@@ -62,11 +64,13 @@ class Window(QMainWindow):
         super().__init__()
         self.setWindowTitle(TITLE)
         self.resize(870, 540)
+        self.options = prefs.read()
         self.info = {}
         self.busy = False
         self.tray = QSystemTrayIcon(QApplication.windowIcon(), self)
         self.menu = QMenu(self)
-        self.menu.addAction("Manage accounts", self.open)
+        self.manage = self.menu.addAction("Manage accounts", self.open)
+        self.settings_action = self.menu.addAction("Settings", self.show_settings)
         self.refresh_action = self.menu.addAction("Refresh all", self.start)
         self.menu.addSeparator()
         self.quit_action = self.menu.addAction("Quit", QApplication.quit)
@@ -83,16 +87,19 @@ class Window(QMainWindow):
             QLineEdit {padding: 6px}
         """)
         body = QWidget()
-        self.setCentralWidget(body)
+        self.pages = QStackedWidget()
+        self.setCentralWidget(self.pages)
+        self.pages.addWidget(body)
         layout = QVBoxLayout(body)
         layout.setContentsMargins(20, 16, 20, 14)
         top = QHBoxLayout()
         layout.addLayout(top)
-        label(top, "Accounts", "font-size:23px; font-weight:600")
+        self.heading = label(top, "Accounts", "font-size:23px; font-weight:600")
         top.addStretch()
         self.register = button(top, "Save current login", lambda: self.start(lambda: core.register(core.LIVE)))
         self.add = button(top, "+ Add account", lambda: self.start(core.login, "Complete sign-in in your browser…"))
         self.update_all = button(top, "Refresh all", self.start)
+        self.settings_button = button(top, "Settings", self.show_settings)
         split = QSplitter()
         layout.addWidget(split, 1)
         self.accounts = QListWidget()
@@ -131,17 +138,61 @@ class Window(QMainWindow):
         self.use = button(row, "Switch account", self.switch)
         self.use.setDefault(True)
         self.status = label(layout)
+        self.translate_ui()
         self.reload()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.start)
         self.timer.start(300000)
         self.start()
 
+    def t(self, text):
+        return settings_ui.translate(self.options["language"], text)
+
+    def translate_ui(self):
+        for widget, text in ((self.heading, "Accounts"), (self.settings_button, "Settings"),
+                             (self.settings_action, "Settings"), (self.manage, "Manage accounts"),
+                             (self.register, "Save current login"), (self.add, "+ Add account"),
+                             (self.update_all, "Refresh all"), (self.refresh_action, "Refresh all"),
+                             (self.quit_action, "Quit"), (self.remove, "Remove"),
+                             (self.signin, "Sign in again"), (self.use, "Switch account")):
+            widget.setText(self.t(text))
+        self.note.setPlaceholderText(self.t("Add a note or nickname"))
+        old = self.pages.widget(1)
+        self.pages.addWidget(settings_ui.page(self))
+        if old:
+            self.pages.removeWidget(old)
+            old.deleteLater()
+            self.pages.setCurrentIndex(1)
+
+    def show_settings(self):
+        self.open()
+        self.pages.setCurrentIndex(1)
+
+    def setting(self, key, value):
+        try:
+            if key == "startup":
+                prefs.startup(value)
+                return
+            options = dict(self.options, **{key: value})
+            prefs.save(options)
+            self.options = options
+        except OSError as exc:
+            self.translate_ui()
+            QMessageBox.warning(self, TITLE, str(exc))
+            return
+        if key == "language":
+            self.translate_ui()
+        self.reload()
+        self.summary()
+        if key == "auto_reset" and value:
+            self.start()
+
     def activate(self, reason):
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
             self.open()
 
     def open(self):
+        self.pages.setCurrentIndex(0)
         self.showNormal()
         self.raise_()
         self.activateWindow()
@@ -185,43 +236,48 @@ class Window(QMainWindow):
     def decorate(self, item):
         key = item.data(Qt.ItemDataRole.UserRole)
         info = self.info.get(key, {})
-        status = "Active" if key == self.active else "Saved"
+        status = self.t("Active" if key == self.active else "Saved")
         if info.get("error"):
-            status += "  ·  Check login"
+            status += "  ·  " + self.t("Check login")
         elif info.get("plan"):
             status += "  ·  " + info["plan"].title()
         item.setText(self.names[key] + "\n" + status)
 
     def details(self, *_):
         key = self.key()
-        self.name.setText(self.names.get(key, "Connect your first account"))
-        self.plan.setText("Save the current Codex login or add an account in your browser.")
+        self.name.setText(self.names.get(key, self.t("Connect your first account")))
+        self.plan.setText(self.t("Save the current Codex login or add an account in your browser."))
         self.note.setVisible(bool(key))
         self.note.setEnabled(not self.busy)
         if key:
             info = self.info.get(key, {})
-            self.plan.setText(("Active" if key == self.active else "Saved") + "   ·   " +
-                              (info.get("plan") or "Plan unavailable").title() + "   ·   " + key[:8])
+            self.plan.setText((self.t("Active" if key == self.active else "Saved")) + "   ·   " +
+                              (info.get("plan") or self.t("Plan unavailable")).title() + "   ·   " + key[:8])
+            if info.get("credits") is not None:
+                self.plan.setText(self.plan.text() + "   ·   " + self.t("Reset credits") + " " + str(info["credits"]))
             path = core.ROOT / key / "note"
             if not self.note.hasFocus():
                 self.note.setText(path.read_text() if path.exists() else "")
                 self.note.setProperty("profile", key)
-            self.health.setText(info.get("error") or ("Login verified" if info else "Waiting for first check"))
-            self.timestamps.setText(f"Last verified   {stamp(info.get('checked'))}\nAuth refreshed   {stamp(info.get('last'))}")
+            self.health.setText(info.get("error") or (self.t("Login verified") if info else self.t("Waiting for first check")))
+            self.timestamps.setText(f"{self.t('Last verified')}   {stamp(info.get('checked'))}\n{self.t('Auth refreshed')}   {stamp(info.get('last'))}")
         else:
-            self.health.setText("Keep the tray app running to check all saved accounts every five minutes.")
+            self.health.setText(self.t("Keep the tray app running to check all saved accounts every five minutes."))
             self.timestamps.clear()
         limits = self.info.get(key, {}).get("limits", {})
         for (caption, bar), field in zip(self.meters, ("primary", "secondary")):
             window = limits.get(field) or {}
             used = window.get("usedPercent")
+            if not self.options["five"] and window.get("windowDurationMins") == 300:
+                used = None
             caption.setVisible(used is not None)
             bar.setVisible(used is not None)
             if used is not None:
                 minutes = window.get("windowDurationMins")
                 period = {300: "5 hours", 10080: "Weekly"}.get(minutes, f"{minutes} min" if minutes else field.title())
                 left = max(0, 100 - round(used))
-                caption.setText(f"{period}    {left}% left     ·     Resets {stamp(window.get('resetsAt'))}")
+                caption.setText(self.t(period) + "    " + self.t("{0}% left").format(left) +
+                                "     ·     " + self.t("Resets") + " " + stamp(window.get("resetsAt")))
                 bar.setValue(left)
         self.signin.setEnabled(bool(key) and not self.busy)
         for b in (self.remove, self.use):
@@ -236,7 +292,7 @@ class Window(QMainWindow):
         if self.busy:
             return
         self.busy = True
-        self.status.setText(message)
+        self.status.setText(self.t(message))
         for control in (self.add, self.register, self.update_all, self.refresh_action, self.quit_action):
             control.setEnabled(False)
         self.details()
@@ -253,7 +309,14 @@ class Window(QMainWindow):
 
     def result(self, key, info):
         if info.get("error") and info["error"] != self.info.get(key, {}).get("error"):
-            self.tray.showMessage("Codex account needs attention", self.names.get(key, "") + "\n" + info["error"])
+            self.tray.showMessage(self.t("Codex account needs attention"), self.names.get(key, "") + "\n" + info["error"])
+        period = self.options["period"]
+        old = prefs.quota(self.info.get(key, {}), period)
+        new = prefs.quota(info, period)
+        threshold = self.options["threshold"]
+        if (threshold and key == self.active and old and new and old[0] == new[0]
+                and old[1] > threshold >= new[1]):
+            self.tray.showMessage(self.t("Low quota"), self.names[key] + " · " + self.t("{0}% left").format(new[1]))
         self.info[key] = info
         for i in range(self.accounts.count()):
             self.decorate(self.accounts.item(i))
@@ -264,26 +327,38 @@ class Window(QMainWindow):
         self.reload()
         for control in (self.add, self.register, self.update_all, self.refresh_action, self.quit_action):
             control.setEnabled(True)
+        self.summary()
+        due = [self.info[key]["checkpoint"] for key in self.names if self.info.get(key, {}).get("checkpoint")]
+        delay = min(300, min(due) - time.time()) if due and self.options["auto_reset"] else 300
+        self.timer.start(max(1000, int(delay * 1000) + 1))
+
+    def summary(self):
+        value = prefs.quota(self.info.get(self.active, {}), self.options["period"])
+        enabled = self.options["percentage"] and value
+        self.tray.setIcon(settings_ui.tray_icon(value[1]) if enabled else QApplication.windowIcon())
         errors = sum("error" in self.info.get(k, {}) for k in self.names)
-        summary = f"{len(self.names)} saved   ·   {errors} need attention   ·   Checks every 5 minutes"
+        summary = self.t("{0} saved   ·   {1} need attention   ·   Checks every 5 minutes").format(len(self.names), errors)
         self.status.setText(summary)
-        self.tray.setToolTip(TITLE + "\n" + self.names.get(self.active, "No saved login active") + "\n" + summary)
+        title = self.names.get(self.active, self.t("No saved login active"))
+        if enabled:
+            title += " · " + self.t("{0}% left").format(value[1])
+        self.tray.setToolTip(TITLE + "\n" + title + "\n" + summary)
 
     def switch(self):
         key = self.key()
-        if QMessageBox.question(self, TITLE, f"Switch local Codex to {self.names[key]}?\n"
-                                "The current login will be saved. Existing clients may need a restart.") == QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(self, TITLE, self.t("Switch local Codex to {0}?").format(self.names[key]) + "\n" +
+                                self.t("The current login will be saved. Existing clients may need a restart.")) == QMessageBox.StandardButton.Yes:
             self.start(lambda: core.switch(key), "Checking T3 and switching…")
 
     def forget(self):
         key = self.key()
-        if QMessageBox.question(self, TITLE, f"Delete the saved login and notes for {self.names[key]}?") == QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(self, TITLE, self.t("Delete the saved login and notes for {0}?").format(self.names[key])) == QMessageBox.StandardButton.Yes:
             self.start(lambda: core.forget(key))
 
     def relogin(self):
         key = self.key()
         if key == self.active:
-            QMessageBox.information(self, TITLE, "Run codex login in a terminal for the active account, then click Save current login.")
+            QMessageBox.information(self, TITLE, self.t("Run codex login in a terminal for the active account, then click Save current login."))
             return
         self.start(lambda: core.login(key), "Complete sign-in in your browser…")
 
@@ -300,6 +375,8 @@ def main():
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
+        if "--tray" in sys.argv:
+            return
         client = QLocalSocket()
         client.connectToServer(socket)
         client.waitForConnected(500)
@@ -313,7 +390,7 @@ def main():
         server.nextPendingConnection().deleteLater()
         window.open()
     server.newConnection.connect(restore)
-    if "--tray" not in sys.argv or not QSystemTrayIcon.isSystemTrayAvailable():
+    if "--tray" not in sys.argv:
         window.open()
     sys.exit(app.exec())
 

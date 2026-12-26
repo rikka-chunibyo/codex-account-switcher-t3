@@ -2,15 +2,13 @@
 
 Windows is the native WPF window application in this repository, released alongside macOS under one version. Both macOS and Windows use the **same Swift `SwitcherCore`** for accounts, login, switching, settings, usage, cache and recovery. The C# project contains presentation DTOs, a private stdio transport and Windows system adapters; it does not implement account policy. See [shared-core design](../docs/shared-core.md).
 
-The Windows application keeps the macOS account flow and uses Microsoft WPF Fluent controls with a Windows command bar, selected-list indicator, native checkboxes and standard dialog buttons.
-
 ## Interface
 
-The compact window follows the existing macOS account flow:
+The Windows app follows the Linux account manager layout using native WPF controls.
 
-- Account rows show email, reset time, remaining usage, available rate-limit resets, and a saved login snapshot of the subscription active-until date. Missing dates appear as Unknown; hovering shows when the login snapshot was last checked. The date is not a live billing or renewal query. Email titles stay on one line with ellipsis and reveal the full address on hover; accounts without email use their saved name. Select a row, then confirm to switch.
-- Manage Accounts uses the same email titles and contains browser sign-in, register current login and removal of inactive accounts. The browser sign-in hint sits to the right of Add Account on one line.
-- Settings take effect immediately: launch at login, tray tooltip percentage, optional 5-hour usage and language.
+- Select an account on the left to inspect its plan and remaining quota on the right. The accent stripe identifies the active login. Use Switch to review the confirmation before changing accounts.
+- The toolbar provides registration, sign-in, refresh, account management and settings. Use Manage to reorder accounts by dragging their handles.
+- Settings apply immediately. They control launch at login, the tray percentage and its quota window, the five-hour meter, language, low-quota reminders and optional use of expiring reset credits.
 - Usage refreshes at startup, when opening the window, and every five minutes. Failed refreshes retain the last good value.
 - Download new Windows builds from [the fork’s GitHub Releases page](https://github.com/rikka-chunibyo/codex-account-switcher-t3/releases). This build has automatic updates disabled.
 

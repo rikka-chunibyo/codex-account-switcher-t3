@@ -29,6 +29,7 @@ public sealed class MainWindow : Window
     private string page = "accounts";
     private AccountRow? target;
     private string? localError;
+    private Guid? selectedAccount;
     private bool closingForExit;
     private bool isDragging;
     private bool pendingBackgroundRender;
@@ -61,8 +62,8 @@ public sealed class MainWindow : Window
         stalenessTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         stalenessTimer.Tick += (_, _) => RefreshIfVisible();
         Icon = System.Windows.Media.Imaging.BitmapFrame.Create(App.IconUri);
-        Title = "Codex Account Switcher"; Width = 420; SizeToContent = SizeToContent.Height;
-        WindowStyle = WindowStyle.SingleBorderWindow; ResizeMode = ResizeMode.CanMinimize;
+        Title = "Codex Account Switcher"; Width = 870; Height = 540; MinWidth = 720; MinHeight = 400;
+        WindowStyle = WindowStyle.SingleBorderWindow; ResizeMode = ResizeMode.CanResize;
         Background = B("Surface"); ShowInTaskbar = true;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         MaxHeight = SystemParameters.WorkArea.Height - 24;
@@ -140,7 +141,16 @@ public sealed class MainWindow : Window
             box.Margin = new Thickness(12, 8, 12, 10); body.Children.Add(box); body.Children.Add(Rule());
         }
         if (page == "accounts") {
-            var commands = new StackPanel { Orientation = Orientation.Horizontal };
+            var commands = new WrapPanel { MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Right };
+            var register = Button(T("register_current_account"), () => _ = Run("register"));
+            register.IsEnabled &= !State.IsAddingAccount;
+            commands.Children.Add(register);
+            commands.Children.Add(Button(T(State.IsAddingAccount ? "cancel_add_account" : "add_account"),
+                () => _ = Run(State.IsAddingAccount ? "cancelAdd" : "add"), "\uE710"));
+            var refresh = Button(T("refresh_usage"), RefreshUsage, "\uE72C");
+            refresh.ToolTip = T("refresh_usage");
+            AutomationProperties.SetName(refresh, T("refresh_usage"));
+            commands.Children.Add(refresh);
             commands.Children.Add(Button(T("manage"), () => Navigate("manage"), "\uE716"));
             var settings = Button("", () => Navigate("settings"), "\uE713");
             settings.Margin = new Thickness(8, 0, 0, 0); settings.ToolTip = T("settings");
@@ -208,6 +218,10 @@ public sealed class MainWindow : Window
             warning.Children.Add(Button(T("manage"), () => Navigate("manage"), left: true)); body.Children.Add(warning);
         }
         var list = new StackPanel();
+        var selected = State.Accounts.FirstOrDefault(row => row.Profile.Id == selectedAccount)
+            ?? State.Accounts.FirstOrDefault(row => row.Profile.Id == State.ActiveAccountID)
+            ?? State.Accounts.FirstOrDefault();
+        var card = new StackPanel { Margin = new Thickness(22) };
         var canReorder = manage && State.Accounts.Length > 1;
         foreach (var row in State.Accounts) {
             var avatar = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(4), Background = B("Hover"),
@@ -221,16 +235,39 @@ public sealed class MainWindow : Window
             if (manage) {
                 details.Children.Add(name);
             } else {
-                var reset = Text(row.Usage != null && !State.Settings.ShowsFiveHourUsage ? Reset(row.Usage.ResetsAt) : "", 10.5, muted: true);
-                reset.Margin = new Thickness(7, 0, 0, 0); details.Children.Add(Pair(name, reset));
-                if (row.Usage is { } usage) {
-                    if (State.Settings.ShowsFiveHourUsage && usage.FiveHourRemainingPercent is { } five && usage.FiveHourResetsAt is { } time)
-                        details.Children.Add(UsageLine(T("five_hour"), five, Reset(time, false)));
-                    var periodLabel = usage.Period ?? (State.Settings.ShowsFiveHourUsage ? "weekly" : "usage");
-                    details.Children.Add(UsageLine(T(periodLabel), usage.RemainingPercent,
-                        State.Settings.ShowsFiveHourUsage ? Reset(usage.ResetsAt) : null));
-                    details.ToolTip = row.UsageError;
-                } else { var missing = Text(row.UsageStatus == "idle" ? T("usage") + " —" : T("usage_unavailable"), 10.5, muted: true); missing.ToolTip = row.UsageError; details.Children.Add(missing); }
+                details.Children.Add(name);
+                if (row == selected) {
+                    var heading = Text(title, 19, bold: true);
+                    heading.ToolTip = title;
+                    card.Children.Add(heading);
+                    var plan = row.Usage?.PlanType ?? row.LiveSubscription?.PlanType ?? row.SubscriptionView?.PlanType;
+                    if (!string.IsNullOrEmpty(plan))
+                        card.Children.Add(Text(T("subscription_live_plan").Replace("%@", plan), 13, muted: true));
+                    if (row.Usage is { } usage) {
+                        if (State.Settings.ShowsFiveHourUsage && usage.FiveHourRemainingPercent is { } five && usage.FiveHourResetsAt is { } time)
+                            card.Children.Add(UsageLine(T("five_hour"), five, Reset(time, false)));
+                        card.Children.Add(UsageLine(T(usage.Period ?? "weekly"), usage.RemainingPercent, Reset(usage.ResetsAt)));
+                    } else {
+                        card.Children.Add(Text(row.UsageStatus == "idle" ? T("usage") + " —" : T("usage_unavailable"), 13, muted: true));
+                    }
+                    if (!string.IsNullOrEmpty(row.UsageError)) {
+                        var error = Text(row.UsageError, 12, muted: true);
+                        error.TextWrapping = TextWrapping.Wrap;
+                        card.Children.Add(error);
+                    }
+                    var actions = new WrapPanel { Margin = new Thickness(0, 32, 0, 0) };
+                    var edit = Button(T("edit_account_note"), () => { target = row; page = "note"; Render(); });
+                    edit.IsEnabled &= !State.IsAddingAccount;
+                    actions.Children.Add(edit);
+                    var remove = Button(T("remove"), () => { target = row; page = "remove"; Render(); });
+                    remove.IsEnabled &= !active && !State.IsAddingAccount;
+                    actions.Children.Add(remove);
+                    var use = Button(T("switch"), () => { target = row; page = "switch"; Render(); });
+                    use.IsEnabled &= !active && !State.IsAddingAccount;
+                    use.BorderBrush = B("Accent");
+                    actions.Children.Add(use);
+                    card.Children.Add(actions);
+                }
                 UIElement accountInfo = BuildSubscriptionLine(row);
                 if (row.Usage is { } infoUsage) {
                     var resetCredits = Text(T("reset_credits") + ": " + (infoUsage.ResetCreditsRemaining?.ToString(CultureInfo.CurrentCulture) ?? T("unknown")), 10.5, muted: true);
@@ -297,9 +334,9 @@ public sealed class MainWindow : Window
                 }
                 list.Children.Add(item);
             } else {
-                var button = new Button { Content = grid, Style = (Style)FindResource("AccountRow"), Background = active ? B("Selected") : Brushes.Transparent, IsEnabled = !IsBusy };
+                var button = new Button { Content = grid, Style = (Style)FindResource("AccountRow"), Background = row == selected ? B("Selected") : Brushes.Transparent, IsEnabled = !IsBusy };
                 AutomationProperties.SetName(button, title);
-                button.Click += (_, _) => { if (!active) { target = row; page = "switch"; Render(); } };
+                button.Click += (_, _) => { selectedAccount = row.Profile.Id; Render(preserveScroll: true); };
                 var selection = new Border { Width = 3, Height = 24, Background = active ? B("Accent") : Brushes.Transparent,
                     HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
                 var rowContainer = new Grid(); rowContainer.Children.Add(button); rowContainer.Children.Add(selection);
@@ -307,8 +344,20 @@ public sealed class MainWindow : Window
             }
         }
         if (State.Accounts.Length == 0) { var empty = Text(T("no_accounts"), 12, muted: true); empty.Margin = new Thickness(12, 24, 12, 24); list.Children.Add(empty); }
-        body.Children.Add(new Border { Margin = new Thickness(20, 0, 20, 20), BorderBrush = B("Line"), BorderThickness = new Thickness(1),
-            Background = B("ListSurface"), CornerRadius = new CornerRadius(4), Child = list });
+        var accounts = new Border { BorderBrush = B("Line"), BorderThickness = new Thickness(1),
+            Background = B("ListSurface"), CornerRadius = new CornerRadius(5), Child = list };
+        var area = new Grid { Margin = new Thickness(20, 0, 20, 20) };
+        area.Children.Add(accounts);
+        if (!manage && selected != null) {
+            area.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.4, GridUnitType.Star) });
+            area.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.6, GridUnitType.Star) });
+            var panel = new Border { Margin = new Thickness(12, 0, 0, 0), BorderBrush = B("Line"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), MinHeight = 350,
+                Background = B("ListSurface"), Child = card };
+            Grid.SetColumn(panel, 1);
+            area.Children.Add(panel);
+        }
+        body.Children.Add(area);
         if (manage) {
             var actions = new StackPanel { Margin = new Thickness(20, 0, 20, 20) };
             var add = Button(T(State.IsAddingAccount ? "cancel_add_account" : "add_account"), () => _ = Run(State.IsAddingAccount ? "cancelAdd" : "add"), State.IsAddingAccount ? "\uE711" : "\uE710");
@@ -367,10 +416,10 @@ public sealed class MainWindow : Window
     private string Reset(DateTimeOffset date, bool includeDate = true) => T("resets") + " " + date.ToLocalTime().ToString(includeDate ? "MMM d HH:mm" : "HH:mm", CultureInfo.CurrentCulture);
     private Grid UsageLine(string title, int percent, string? reset)
     {
-        var grid = new Grid { Margin = new Thickness(0, 5, 0, 0) };
+        var grid = new Grid { Margin = new Thickness(0, 22, 0, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); grid.ColumnDefinitions.Add(new ColumnDefinition()); grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.Children.Add(Text(title, 10.5, muted: true));
-        var track = new Grid { Height = 4, Margin = new Thickness(7, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+        var track = new Grid { Height = 9, Margin = new Thickness(7, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
         track.Children.Add(new Border { Background = B("Line"), CornerRadius = new CornerRadius(1) });
         var fill = new Border { Background = B("Accent"), CornerRadius = new CornerRadius(1), HorizontalAlignment = HorizontalAlignment.Left };
         track.SizeChanged += (_, _) => fill.Width = track.ActualWidth * percent / 100.0; track.Children.Add(fill);

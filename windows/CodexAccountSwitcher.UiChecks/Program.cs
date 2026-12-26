@@ -73,8 +73,8 @@ internal static class Program
                 }
             }
             Render(window, Path.Combine(output, "accounts-zh.png"));
-            Assert(Math.Abs(window.ActualWidth - 420) < 2 && window.ActualHeight < 360,
-                $"Home must be a compact 420 DIP window (actual {window.ActualWidth} × {window.ActualHeight}).");
+            Assert(window.ActualWidth >= 720 && window.ActualHeight >= 400,
+                $"Home must be a resizable two-pane window (actual {window.ActualWidth} × {window.ActualHeight}).");
             Assert(window.ShowInTaskbar && !window.Topmost && window.WindowStyle == WindowStyle.SingleBorderWindow,
                 "Windows must use a normal titled window visible in the taskbar.");
             var other = new Window { Width = 100, Height = 100, ShowInTaskbar = false };
@@ -82,8 +82,9 @@ internal static class Program
             Assert(window.IsVisible, "Losing focus must not dismiss the account window.");
             var active = All<Button>(window).Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == "personal@example.test");
             active.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
             Assert(window.IsVisible && client.Commands.Count == 0, "Clicking the active account keeps the window open.");
-            Assert(All<TextBlock>(window).Count(text => text.Text.Contains("@example.test")) == 2, "Home must use full emails as account titles.");
+            Assert(All<TextBlock>(window).Count(text => text.Text.Contains("@example.test")) == 3, "Home must use full emails as account titles.");
             Assert(All<TextBlock>(window).Where(text => text.Text.Contains("@example.test")).All(text =>
                 text.TextWrapping == TextWrapping.NoWrap && text.TextTrimming == TextTrimming.CharacterEllipsis && Equals(text.ToolTip, text.Text)),
                 "Account emails must stay on one line and expose the full address in a tooltip.");
@@ -109,7 +110,13 @@ internal static class Program
             window.UpdateLayout();
             var target = All<Button>(window).Single(button => button.Content is Grid && System.Windows.Automation.AutomationProperties.GetName(button) == "studio@example.test");
             target.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert(window.CurrentPage == "switch", "Selecting a row must open an in-place confirmation.");
+            window.UpdateLayout();
+            Assert(window.CurrentPage == "accounts" && client.Commands.Count == 0,
+                "Selecting a row must only update account details.");
+            var use = All<Button>(window).Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == client.State.Text("switch"));
+            Assert(use.IsEnabled, "The selected inactive account must be switchable.");
+            use.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(window.CurrentPage == "switch", "Switch must open an in-place confirmation.");
             Assert(client.Commands.Count == 0, "Selection must not switch before confirmation.");
             Render(window, Path.Combine(output, "switch-zh.png"));
             Assert(All<TextBlock>(window).Any(text => text.Text.Contains("强制结束") && text.Text.Contains("未保存的状态可能丢失")),
@@ -175,7 +182,12 @@ internal static class Program
             Assert(All<CheckBox>(window).Single(toggle => System.Windows.Automation.AutomationProperties.GetName(toggle) == client.State.Text("auto_reset")).IsChecked == true,
                 "The auto-reset toggle must reflect the persisted setting.");
             window.Navigate("accounts"); Render(window, Path.Combine(output, "accounts-five-hour-zh.png"));
+            All<Button>(window).First(button => button.Content is Grid).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
             Assert(All<TextBlock>(window).Count(text => text.Text == "5 小时") == 1, "Only accounts with a five-hour quota should show a five-hour meter.");
+            All<Button>(window).Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == "studio@example.test")
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
             Assert(All<TextBlock>(window).Any(text => text.Text == "每月"), "The monthly meter should remain visible with the five-hour setting enabled.");
             Assert(All<TextBlock>(window).Any(text => text.Text == "工作") && All<TextBlock>(window).Any(text => text.Text == "personal@example.test"),
                 "Home must render the saved note and identifiable email.");
@@ -206,7 +218,7 @@ internal static class Program
             Assert(customWindow.DataPath == customData, "MainWindow must preserve the resolved custom dataPath.");
             customWindow.CloseForExit();
             Task.Run(VerifyNativeSettingsUpdateFlowsAsync).GetAwaiter().GetResult();
-            Console.WriteLine("PASS: native taskbar window, focus persistence, compact home, full-row confirmation, management, immediate settings and optional five-hour usage.");
+            Console.WriteLine("PASS: native taskbar window, focus persistence, two-pane home, explicit switch confirmation, management, immediate settings and optional five-hour usage.");
             Console.WriteLine(output);
             return 0;
         } catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }

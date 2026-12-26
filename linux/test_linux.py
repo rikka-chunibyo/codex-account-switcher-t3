@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import core
+import preferences as prefs
 from probe import setup
 
 
@@ -84,6 +85,53 @@ class Tests(unittest.TestCase):
         self.assertEqual(results[self.ada]["error"], "offline")
         self.assertEqual(results[self.grace]["plan"], "plus")
 
+    def test_autostart(self):
+        with patch.dict(os.environ, XDG_DATA_HOME=str(core.HOME), XDG_CONFIG_HOME=str(core.HOME)):
+            source = core.HOME / "applications/codex-switcher.desktop"
+            source.parent.mkdir()
+            source.write_text('[Desktop Entry]\nExec="/home/test/Codex Switcher"\n')
+            prefs.startup(True)
+            self.assertTrue(prefs.startup_enabled())
+            self.assertIn('" --tray', prefs.startup_path().read_text())
+            prefs.startup(False)
+            self.assertFalse(prefs.startup_enabled())
+            self.assertTrue(source.exists())
+
+    def test_quota(self):
+        info = {"limits": {"primary": {"usedPercent": 98, "windowDurationMins": 300},
+                           "secondary": {"usedPercent": 30, "windowDurationMins": 10080}}}
+        self.assertEqual(prefs.quota(info, 300), (300, 2))
+        self.assertEqual(prefs.quota(info, 10080), (10080, 70))
+
+    def test_reset_checkpoints(self):
+        credit = dict(id="sample", status="available", resetType="codexRateLimits", expiresAt=2000)
+        calls = []
+        def consume(method, params, rid):
+            calls.append(params["idempotencyKey"])
+            return {"outcome": "nothingToReset" if len(calls) == 1 else "reset"}
+        def checkpoint(at):
+            with patch("time.time", return_value=at):
+                return prefs.checkpoints(consume, self.ada, [credit])
+        self.assertIsNone(checkpoint(1401))
+        self.assertFalse(calls)
+        prefs.save(dict(prefs.DEFAULTS, auto_reset=True))
+        self.assertEqual(checkpoint(1000), 1400)
+        self.assertEqual(checkpoint(1401), 1700)
+        checkpoint(1500)
+        self.assertEqual(len(calls), 1)
+        checkpoint(1701)
+        checkpoint(1941)
+        self.assertEqual(len(set(calls)), 2)
+        self.assertEqual(len(calls), 2)
+
+    def test_ambiguous_reset_is_not_repeated(self):
+        prefs.save(dict(prefs.DEFAULTS, auto_reset=True))
+        credit = dict(id="sample", status="available", resetType="codexRateLimits", expiresAt=2000)
+        with patch("time.time", return_value=1400), self.assertRaises(TimeoutError):
+            prefs.checkpoints(lambda *_: (_ for _ in ()).throw(TimeoutError()), self.ada, [credit])
+        with patch("time.time", return_value=1950):
+            prefs.checkpoints(lambda *_: self.fail("repeated reset"), self.ada, [credit])
+
     def test_ui(self):
         import app
         qt = app.QApplication.instance() or app.QApplication([])
@@ -103,6 +151,23 @@ class Tests(unittest.TestCase):
             self.assertFalse(window.use.isEnabled())
             window.accounts.setCurrentRow(1 - window.accounts.currentRow())
             self.assertTrue(window.use.isEnabled())
+            from PyQt6.QtWidgets import QCheckBox, QComboBox
+            window.settings_button.click()
+            self.assertEqual(window.pages.currentIndex(), 1)
+            page = window.pages.currentWidget()
+            page.findChild(QCheckBox, "five").click()
+            self.assertTrue(window.meters[0][1].isHidden())
+            page.findChild(QComboBox, "threshold").setCurrentIndex(10)
+            page.findChild(QComboBox, "language").setCurrentIndex(3)
+            qt.processEvents()
+            self.assertEqual(window.settings_button.text(), "Impostazioni")
+            self.assertEqual(prefs.read()["threshold"], 10)
+            self.assertFalse(prefs.read()["five"])
+            with patch.object(window.tray, "showMessage") as message:
+                for used in (90, 91):
+                    window.result(self.ada, {"limits": {"primary": {
+                        "windowDurationMins": 300, "usedPercent": used}}})
+                message.assert_called_once()
             window.timer.stop()
             window.hide()
             window.tray.hide()

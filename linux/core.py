@@ -145,7 +145,7 @@ def server(home):
                 proc.kill()
 
 
-def check(home, key, usage=True):
+def check(home, key, usage=True, *, automation=False):
     current, email, _, expiry, last = identity(home)
     if current != key:
         raise Problem("Profile identity changed. Register it again.")
@@ -157,9 +157,13 @@ def check(home, key, usage=True):
             raise Problem("Could not verify this login. Sign in again.")
         limits = {}
         usage_error = None
+        checkpoint = None
         if usage:
             try:
                 limits = call("account/rateLimits/read", {}, 2)
+                if automation and identity(home)[0] == key:
+                    from preferences import checkpoints
+                    checkpoint = checkpoints(call, key, (limits.get("rateLimitResetCredits") or {}).get("credits"))
             except (Problem, OSError) as exc:
                 usage_error = error_text(exc)
     current, _, _, expiry, last = identity(home)
@@ -167,6 +171,8 @@ def check(home, key, usage=True):
         raise Problem("Login expired or changed. Sign in again.")
     bucket = (limits.get("rateLimitsByLimitId") or {}).get("codex") or limits.get("rateLimits") or {}
     info = dict(plan=account.get("planType"), limits=bucket, last=last, checked=time.time())
+    info["checkpoint"] = checkpoint
+    info["credits"] = (limits.get("rateLimitResetCredits") or {}).get("availableCount")
     if usage_error:
         info["error"] = usage_error
     elif due and (last < now - 3 * DAY or expiry < now + DAY):
@@ -264,7 +270,7 @@ def refresh(report):
                     raise
                 active = None
             home = LIVE if active and active[0] == key else profile
-            info = check(home, key)
+            info = check(home, key, automation=True)
             if home == LIVE and identity(LIVE)[0] == key:
                 register(LIVE)
             report(key, info)

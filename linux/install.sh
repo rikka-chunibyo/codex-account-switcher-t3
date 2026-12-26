@@ -8,8 +8,10 @@ codex=$(command -v codex) || { echo "Install Codex CLI first." >&2; exit 1; }
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 config=${XDG_CONFIG_HOME:-$HOME/.config}
 app="$HOME/.local/lib/codex-switcher"
+first_install=true
+if [ -e "$app/app.py" ]; then first_install=false; fi
 mkdir -p "$app" "$data/applications" "$config/autostart" "$HOME/.local/bin"
-install -m 644 app.py core.py switcher.svg "$app/"
+install -m 644 app.py core.py preferences.py settings_ui.py switcher.svg "$app/"
 launcher="$HOME/.local/bin/codex-switcher"
 cat > "$launcher" <<EOF
 #!/bin/sh
@@ -27,5 +29,7 @@ Icon=$app/switcher.svg
 Categories=Development;
 Terminal=false
 EOF
+if "$first_install"; then
 sed '/^Exec=/s/$/ --tray/' "$desktop" > "$config/autostart/codex-switcher.desktop"
+fi
 echo "Installed. Open Codex Account Switcher from the application menu."

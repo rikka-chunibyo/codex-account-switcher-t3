@@ -40,3 +40,19 @@ From this directory run `QT_QPA_PLATFORM=offscreen /usr/bin/python3 -m unittest 
 The optional `python3 probe.py` exercises the installed CLI with synthetic
 profiles and a loopback token endpoint. It asserts persisted refresh-token
 rotation only. The stub does not implement workspace discovery or live quota.
+
+## Settings
+
+Open **Settings** from the window or tray menu. Changes are saved immediately.
+Choose tray-only startup, show remaining quota on the icon, select the five-hour
+or weekly window, and toggle the five-hour meter. The reminder fires when the
+active account crosses the selected percentage from above. Set it to Off to
+disable alerts. The interface supports the system language, English, Simplified
+Chinese and Italian.
+
+**Use expiring reset credits** is off by default. Enabling it authorizes the
+app to spend available Codex rate-limit reset credits across saved accounts.
+It checks at 10, 5 and 1 minute before expiration while running and online.
+Only a confirmed nothing-to-reset result permits a later attempt for that credit.
+Open the reset log to inspect attempts. Authentication renewal runs independently
+of this option.

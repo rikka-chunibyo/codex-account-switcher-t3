@@ -7,6 +7,8 @@
 
 <h1 align="center">Codex Account Switcher for T3 Code</h1>
 
+**Kubuntu / KDE Plasma** · [Linux installation, tray app and automatic account renewal](linux/README.md)
+
 This Windows fork of [Zhao Liu’s Codex Account Switcher](https://github.com/liuzhao1225/codex-account-switcher) lets you switch while T3 Code is open and idle. It shows the selected account’s plan and quota before confirmation and leaves ChatGPT/Codex Desktop closed afterward. See [switching with T3 Code](windows/README.md#switching-with-t3-code).
 
 <p align="center">
